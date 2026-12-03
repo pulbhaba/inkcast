@@ -28,3 +28,8 @@ DerivedData/
 .gradle/
 .kotlin/
 local.properties
+
+# Swift and XcodeGen
+.build/
+.swiftpm/
+apps/ios/Inkcast.xcodeproj/
