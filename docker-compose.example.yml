@@ -8,7 +8,7 @@
 # Then open https://<machine>.<tailnet>.ts.net from any device in the tailnet.
 services:
   inkcast:
-    image: ghcr.io/OWNER/inkcast:latest
+    image: ghcr.io/pulbhaba/inkcast:latest
     # build: .                       # or build it from this checkout
     restart: unless-stopped
     environment:

@@ -6,18 +6,25 @@ Inkcast turns what you draw on paper into a clean, live diagram in your browser.
 
 - **`server/`**: the `inkcast` executable (C++20, Boost.Beast). It receives pages from the phone, finds the new ink, asks a vision model what it is, keeps the board and pushes changes to browsers. The web viewer is embedded in the binary, so a release is one file. The model can be Claude, OpenAI, Gemini, a local Ollama model or anything else with an OpenAI-compatible API (see Choosing a model). With none set up it recognises simple shapes, lines and arrows itself (`server/sketch/`) and shows text and other ink as drawn.
 - **`web/`**: the read-only browser viewer (React, Vite, Excalidraw).
-- **`apps/ios/`**: the iOS capture app (SwiftUI, AVFoundation, Vision). Like the Android app, it saves the pages it would send, for `inkcast debug`, until the server takes frames from a phone.
-- **`apps/android/`**: the Android capture app (Kotlin, CameraX). Until the server takes frames from a phone, it saves the pages it would send, for `inkcast debug`.
+- **`apps/ios/`**: the iOS capture app (SwiftUI, AVFoundation, Vision). It finds and flattens the page, waits until your hand is off it and the drawing has stopped changing, and sends the page to the server. It also saves each page, for `inkcast debug`.
+- **`apps/android/`**: the Android capture app (Kotlin, CameraX), Android 9 and later. It works like the iOS app.
 
 `protocol/examples/` holds example JSON messages that both the server tests and the web tests parse, so the two sides can't drift apart.
 
 ## Status
 
-Pre-release. Milestone 1 (scaffold) is done: the server answers `GET /health` and serves the viewer, which shows an empty, read-only board.
+Version 1 is close. Drawing on paper with a phone over it shows clean shapes, labels, text and arrows in the browser, tested with an iPhone XS Max, an Android 9 phone and OpenAI's models. Known limits of version 1:
+
+- **For a network you trust only.** The phone and the browser reach the server over plain HTTP and WebSocket, with no pairing or encryption: anyone on the same network can watch the board, clear it or send pages. Over a Tailscale tailnet, `tailscale serve` adds HTTPS and keeps others out (see Docker).
+- **The board lives in memory.** Restarting the server starts a new, empty board.
+- **Draw while Inkcast watches.** Each new piece of ink is read on its own. A drawing that is already on the page when capture starts is read in one go, and an arrow touching a shape is then taken as part of it.
+- **Phone apps are built from source** (see `apps/ios` and `apps/android`); an iPhone build signed with a free Apple ID runs for 7 days.
+
+Saving the board, a camera view in the browser and pairing with a QR code are planned for version 2.
 
 ## Install
 
-No releases yet. CI builds these for every run on `main`, and `cmake --build --preset <preset> --target package` builds them locally (see Building).
+[GitHub Releases](https://github.com/pulbhaba/inkcast/releases) has these for each version, CI builds them for every run on `main`, and `cmake --build --preset <preset> --target package` builds them locally (see Building).
 
 | OS | Package | Installs |
 |---|---|---|
@@ -33,11 +40,11 @@ Each OS also gets a `.tar.gz` or `.zip` with the bare binary. The packages are u
 The image (linux/amd64 and linux/arm64) runs the server on port 8686 and keeps its state in the `/data` volume:
 
 ```sh
-docker build -t inkcast .
-docker run -d -p 127.0.0.1:8686:8686 -e ANTHROPIC_API_KEY -v inkcast-data:/data inkcast
+docker run -d -p 127.0.0.1:8686:8686 -e INKCAST_PROVIDER=openai -e INKCAST_MODEL=gpt-6-luna -e OPENAI_API_KEY \
+  -v inkcast-data:/data ghcr.io/pulbhaba/inkcast:latest
 ```
 
-Tagged releases publish it to `ghcr.io/<owner>/inkcast`. `docker-compose.example.yml` shows the same setup for Compose.
+Tagged releases publish it to `ghcr.io/pulbhaba/inkcast`; `docker build -t inkcast .` builds it from a checkout. To reach it from a phone on your network, publish the port on all addresses (`-p 8686:8686`) rather than localhost only. `docker-compose.example.yml` shows the same setup for Compose.
 
 On a home server in a Tailscale tailnet, keep the port on localhost and run `tailscale serve --bg 8686` on the host: it serves Inkcast over HTTPS with the machine's `*.ts.net` certificate to devices in your tailnet only.
 
@@ -74,6 +81,21 @@ ctest --preset macos
 `inkcast --port <n>` picks another port, and `inkcast --host <ip>` another listen address (the default, `127.0.0.1`, only answers this machine).
 
 `inkcast debug [--out <dir>] <photo.jpg>...` runs photos of a page, in order, through the ink pipeline and writes each frame's ink mask and the numbered image the model would see to `inkcast-debug/`. `fixtures/` holds generated pages to try it on; `make-fixtures <dir>` regenerates them.
+
+## Using it
+
+1. Start the server where the phone can reach it, with a model (see Choosing a model):
+
+   ```sh
+   export OPENAI_API_KEY=sk-...
+   inkcast --host 0.0.0.0 --provider openai --model gpt-6-luna
+   ```
+
+   On macOS, allow incoming connections when the firewall asks.
+2. Open `http://<computer>:8686/` in a browser, where `<computer>` is the computer's address on the network, such as `192.168.1.20`. Share this tab in your call.
+3. In the phone app, type the same address (`192.168.1.20` means port 8686), mount the phone over a blank page, press **Find page** (or drag the corners onto the page) and **Start**.
+4. Draw. Lift the pen and move your hand off the page: a moment later the browser shows what you drew. Draw one thing at a time: a shape, then its label, then the arrow.
+5. **Clear** in the browser starts a new sheet. **Export** saves the board as SVG, PNG or JSON.
 
 ## Choosing a model
 

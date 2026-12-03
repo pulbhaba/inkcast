@@ -35,3 +35,7 @@ local.properties
 apps/ios/Inkcast.xcodeproj/
 apps/ios/xtool/
 apps/ios/.bsp/
+
+# Session notes with machine details, kept local
+docs/handoff.md
+.playwright-mcp/
