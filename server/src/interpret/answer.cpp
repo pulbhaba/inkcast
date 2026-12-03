@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <utility>
 #include <variant>
 
@@ -163,7 +164,21 @@ std::vector<protocol::AiAction> parse_answer(std::string_view text, std::string_
   for (const auto& item : answer["actions"]) {
     auto parsed = protocol::parse<protocol::AiAction>(item.dump());
     if (const auto* error = std::get_if<protocol::ParseError>(&parsed)) {
-      throw InterpretError(std::string(model_name) + "'s action " + item.dump() + " breaks the protocol: " + error->message);
+      // One bad action costs only its own regions: they are shown as drawn, and the rest of the answer stands.
+      std::clog << "inkcast: " << model_name << "'s action " << item.dump() << " breaks the protocol (" << error->message
+                << "); its ink is shown as drawn\n";
+      protocol::UncertainInkAction uncertain;
+      if (item.is_object() && item.contains("regionIds") && item["regionIds"].is_array()) {
+        for (const auto& id : item["regionIds"]) {
+          if (id.is_string()) {
+            uncertain.region_ids.push_back({id.get<std::string>()});
+          }
+        }
+      }
+      if (!uncertain.region_ids.empty()) {
+        actions.emplace_back(std::move(uncertain));
+      }
+      continue;
     }
     actions.push_back(std::get<protocol::AiAction>(std::move(parsed)));
   }

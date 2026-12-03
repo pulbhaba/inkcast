@@ -111,6 +111,11 @@ TEST_CASE("a region inside a shape on the board says so, so a label isn't taken 
   CHECK(text.find("region 5: 30, 30, 40, 20, inside existing ellipse obj-2\n") != std::string::npos);
 }
 
+TEST_CASE("the effort is low unless another is given") {
+  const interpret::AnthropicApi thorough{"sk-test", "claude-haiku-5-5", "high"};
+  CHECK(Json::parse(thorough.request(sample_input()).body)["output_config"]["effort"] == "high");
+}
+
 TEST_CASE("the schema has the protocol's fields for every action") {
   const auto body = request_body();
   const auto& schema = body["output_config"]["format"]["schema"];
@@ -156,13 +161,25 @@ TEST_CASE("an answer's text block is parsed into actions, after the thinking blo
   CHECK(std::holds_alternative<protocol::UncertainInkAction>(actions[2]));
 }
 
-TEST_CASE("a refusal, a cut-off answer and an answer off the protocol are errors") {
+TEST_CASE("a refusal, a cut-off answer and an answer that is not an actions list are errors") {
   CHECK(error_of(recorded("refusal.json")).find("declined") != std::string::npos);
   CHECK(error_of(recorded("refusal.json")).find("safety classifier") != std::string::npos);
   CHECK(error_of(recorded("max-tokens.json")).find("max_tokens") != std::string::npos);
-  CHECK(error_of(recorded("off-schema.json")).find("hexagon") != std::string::npos);
   CHECK_FALSE(error_of("not json").empty());
   CHECK_FALSE(error_of(R"({"stop_reason":"end_turn","content":[{"type":"text","text":"[]"}]})").empty());
+}
+
+TEST_CASE("an action off the protocol shows its regions as drawn, and the rest of the answer stands") {
+  const auto off_schema = api.parse_response(recorded("off-schema.json"));
+  REQUIRE(off_schema.size() == 1);
+  CHECK(std::get<protocol::UncertainInkAction>(off_schema[0]).region_ids.at(0).value == "4");
+
+  const auto mixed = interpret::parse_answer(
+      R"({"actions":[{"type":"text","regionIds":["11"],"text":""},{"type":"text","regionIds":["1"],"text":"NOTES"},{"type":"blob"}]})",
+      "Model");
+  REQUIRE(mixed.size() == 2);
+  CHECK(std::get<protocol::UncertainInkAction>(mixed[0]).region_ids.at(0).value == "11");
+  CHECK(std::get<protocol::TextAction>(mixed[1]).text == "NOTES");
 }
 
 TEST_CASE("an error response names the status and the API's message") {
