@@ -116,4 +116,7 @@ inkcast_warnings(inkcast_tests)
 include("${doctest_DIR}/doctest.cmake")
 doctest_discover_tests(inkcast_tests)
 
+# The shape recogniser: a library of its own, with its own tests.
+add_subdirectory(sketch)
+
 include(cmake/packaging.cmake)
