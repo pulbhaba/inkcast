@@ -7,6 +7,7 @@ Inkcast turns what you draw on paper into a clean, live diagram in your browser.
 - **`server/`**: the `inkcast` executable (C++20, Boost.Beast). It receives pages from the phone, finds the new ink, asks a vision model what it is, keeps the board and pushes changes to browsers. The web viewer is embedded in the binary, so a release is one file.
 - **`web/`**: the read-only browser viewer (React, Vite, Excalidraw).
 - **`apps/ios/`**: the iOS capture app (arrives in milestone 6).
+- **`apps/android/`**: the Android capture app (Kotlin, CameraX). Until the server takes frames from a phone, it saves the pages it would send, for `inkcast debug`.
 
 `protocol/examples/` holds example JSON messages that both the server tests and the web tests parse, so the two sides can't drift apart.
 

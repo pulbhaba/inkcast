@@ -1,0 +1,136 @@
+package app.inkcast.capture
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import java.util.ArrayList
+
+class MainActivity : ComponentActivity() {
+    private lateinit var hands: HandDetector
+    private lateinit var camera: CameraSession
+    private lateinit var controller: CaptureController
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        hands = HandDetector(this)
+        camera = CameraSession(this, this)
+        controller = CaptureController(hands) { session -> FrameStore(contentResolver, session) }
+        val previewView = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+            // The phone sits on a mount over the desk for the whole session.
+            keepScreenOn = true
+        }
+        setContent {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+                Surface(Modifier.fillMaxSize()) {
+                    CameraPermission {
+                        LaunchedEffect(Unit) { bindCamera(previewView) }
+                        val state by controller.state.collectAsState()
+                        CaptureScreen(
+                            state = state,
+                            previewView = previewView,
+                            onMoveCorner = controller::moveCorner,
+                            onInterval = controller::setInterval,
+                            onStart = {
+                                camera.lock()
+                                controller.start()
+                            },
+                            onPause = {
+                                controller.pause()
+                                camera.unlock()
+                            },
+                            onShare = ::shareFrames,
+                            onNewSession = controller::newSession,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        camera.close()
+        hands.close()
+        super.onDestroy()
+    }
+
+    private fun bindCamera(previewView: PreviewView) {
+        camera.bind(previewView) { frame ->
+            val rotation = frame.imageInfo.rotationDegrees
+            val sideways = rotation % 180 != 0
+            controller.onFrame(
+                nowMillis = SystemClock.elapsedRealtime(),
+                imageWidth = if (sideways) frame.height else frame.width,
+                imageHeight = if (sideways) frame.width else frame.height,
+            ) { PageImages.upright(frame.toBitmap(), rotation) }
+        }
+    }
+
+    private fun shareFrames() {
+        val frames = controller.frames
+        if (frames.isEmpty()) {
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/jpeg"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(frames))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Share frames"))
+    }
+}
+
+/** Shows `content` once the camera permission is granted, and asks for it until then. */
+@Composable
+private fun CameraPermission(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    if (granted) {
+        content()
+        return
+    }
+    LaunchedEffect(Unit) { request.launch(Manifest.permission.CAMERA) }
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Inkcast needs the camera to watch the page.", style = MaterialTheme.typography.titleMedium)
+        Button(onClick = { request.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+    }
+}

@@ -23,3 +23,8 @@ CMakeUserPresets.json
 # Xcode
 xcuserdata/
 DerivedData/
+
+# Gradle
+.gradle/
+.kotlin/
+local.properties
