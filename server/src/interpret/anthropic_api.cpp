@@ -20,7 +20,8 @@ constexpr int max_tokens = 8000;
 
 }  // namespace
 
-AnthropicApi::AnthropicApi(std::string api_key, std::string model) : api_key_(std::move(api_key)), model_(std::move(model)) {}
+AnthropicApi::AnthropicApi(std::string api_key, std::string model, std::string effort)
+    : api_key_(std::move(api_key)), model_(std::move(model)), effort_(effort.empty() ? "low" : std::move(effort)) {}
 
 ApiRequest AnthropicApi::request(const InterpretInput& input) const {
   const OrderedJson image = {
@@ -32,7 +33,7 @@ ApiRequest AnthropicApi::request(const InterpretInput& input) const {
       {"max_tokens", max_tokens},
       {"system", system_prompt},
       {"messages", OrderedJson::array({{{"role", "user"}, {"content", OrderedJson::array({image, text})}}})},
-      {"output_config", {{"effort", "low"}, {"format", {{"type", "json_schema"}, {"schema", answer_schema()}}}}},
+      {"output_config", {{"effort", effort_}, {"format", {{"type", "json_schema"}, {"schema", answer_schema()}}}}},
   };
   return {.path = "/v1/messages",
           .headers = {{"x-api-key", api_key_}, {"anthropic-version", std::string(api_version)}},

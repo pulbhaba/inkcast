@@ -14,6 +14,9 @@ std::string* model_field(interpret::ModelChoice& choice, std::string_view name) 
   if (name == "--model") {
     return &choice.model;
   }
+  if (name == "--effort") {
+    return &choice.effort;
+  }
   return name == "--base-url" ? &choice.base_url : nullptr;
 }
 
@@ -44,7 +47,7 @@ Command parse_replay(std::span<char* const> args) {
     const std::string_view arg = args[i];
     if (auto* field = model_field(options.model, arg)) {
       if (i + 1 == args.size()) {
-        return UsageError{"--provider, --model and --base-url each need a value"};
+        return UsageError{"--provider, --model, --base-url and --effort each need a value"};
       }
       *field = args[++i];
     } else if (arg == "--out") {

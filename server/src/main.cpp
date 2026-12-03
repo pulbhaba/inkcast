@@ -29,7 +29,7 @@ constexpr std::string_view usage =
     "       inkcast replay [--out <dir>] [<model options>] <photo.jpg>...   run photos through the whole pipeline\n"
     "                                                                       and print the board\n"
     "\n"
-    "Model options (or the INKCAST_PROVIDER, INKCAST_MODEL and INKCAST_BASE_URL environment variables):\n"
+    "Model options (or the INKCAST_PROVIDER, INKCAST_MODEL, INKCAST_BASE_URL and INKCAST_EFFORT variables):\n"
     "  --provider <name>   anthropic   Claude; ANTHROPIC_API_KEY; model defaults to claude-haiku-5-5\n"
     "                      openai      OpenAI; OPENAI_API_KEY\n"
     "                      gemini      Google Gemini; GEMINI_API_KEY\n"
@@ -40,6 +40,9 @@ constexpr std::string_view usage =
     "                      local       no model: simple shapes, lines and arrows are read here\n"
     "  --model <id>        the model to ask; it must read images (needed for all but anthropic)\n"
     "  --base-url <url>    another address for the provider's API, such as http://gpu-box:11434/v1\n"
+    "  --effort <level>    how hard a reasoning model thinks (default low): none and low answer in\n"
+    "                      seconds, a model's own default can take half a minute. Sent as OpenAI's\n"
+    "                      reasoning_effort (dropped for models that won't take it) or Claude's effort\n"
     "INKCAST_API_KEY, if set, is used in place of the provider's own key variable. With no provider,\n"
     "Claude is asked when ANTHROPIC_API_KEY is set; otherwise shapes are read locally, and text and\n"
     "other ink are shown as drawn.\n";

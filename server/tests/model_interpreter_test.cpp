@@ -33,6 +33,7 @@ struct Received {
   std::string target;
   std::string authorization;
   std::string host;
+  std::string body;
 };
 
 /** A model server on 127.0.0.1 that answers one connection per reply, in order, and records each request. */
@@ -47,7 +48,7 @@ class FakeModelServer {
         http::request<http::string_body> request;
         http::read(socket, buffer, request);
         received_.push_back({std::string(request.target()), std::string(request[http::field::authorization]),
-                             std::string(request[http::field::host])});
+                             std::string(request[http::field::host]), request.body()});
         http::response<http::string_body> response{reply.status, 11};
         response.set(http::field::content_type, "application/json");
         response.set("retry-after", "0");
@@ -86,8 +87,9 @@ class FakeModelServer {
 const std::string answer =
     R"({"choices":[{"message":{"content":"{\"actions\":[{\"type\":\"text\",\"regionIds\":[\"1\"],\"text\":\"DB\"}]}"},"finish_reason":"stop"}]})";
 
-interpret::ModelInterpreter interpreter_for(const FakeModelServer& server, std::string key) {
-  return interpret::ModelInterpreter(std::make_unique<interpret::OpenAiChatApi>(std::move(key), "llava", "Ollama"),
+interpret::ModelInterpreter interpreter_for(const FakeModelServer& server, std::string key, std::string effort = {}) {
+  return interpret::ModelInterpreter(
+      std::make_unique<interpret::OpenAiChatApi>(std::move(key), "llava", "Ollama", std::move(effort)),
                                      {.base = server.url(), .timeout = std::chrono::seconds(5), .max_retries = 2});
 }
 
@@ -118,6 +120,19 @@ TEST_CASE("a bad key is not retried, and its error names the provider") {
   const auto& received = server.received();
   REQUIRE(received.size() == 1);
   CHECK(received[0].authorization == "Bearer sk-wrong");
+}
+
+TEST_CASE("a model that rejects reasoning_effort is asked again at once without it, outside the retries") {
+  FakeModelServer server({{http::status::bad_request, R"({"error":{"message":"Unrecognized request argument supplied: reasoning_effort"}})"},
+                          {http::status::ok, answer}});
+  auto interpreter = interpret::ModelInterpreter(
+      std::make_unique<interpret::OpenAiChatApi>("", "llava", "Ollama", "low"),
+      {.base = server.url(), .timeout = std::chrono::seconds(5), .max_retries = 0});
+  CHECK(interpreter.interpret(input).size() == 1);
+  const auto& received = server.received();
+  REQUIRE(received.size() == 2);
+  CHECK(received[0].body.find("\"reasoning_effort\":\"low\"") != std::string::npos);
+  CHECK(received[1].body.find("reasoning_effort") == std::string::npos);
 }
 
 TEST_CASE("only rate limits, server errors and overloads are retried, after retry-after or a backoff") {

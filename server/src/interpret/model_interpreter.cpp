@@ -35,7 +35,7 @@ ModelInterpreter::ModelInterpreter(std::unique_ptr<ModelApi> api, ModelInterpret
     : api_(std::move(api)), options_(std::move(options)) {}
 
 std::vector<protocol::AiAction> ModelInterpreter::interpret(const InterpretInput& input) {
-  const ApiRequest request = api_->request(input);
+  ApiRequest request = api_->request(input);
   for (int retry = 0;; ++retry) {
     std::string failure;
     std::string retry_after;
@@ -43,6 +43,11 @@ std::vector<protocol::AiAction> ModelInterpreter::interpret(const InterpretInput
       const HttpResult response = client_.post(options_.base, request.path, request.headers, request.body, options_.timeout);
       if (response.status == 200) {
         return api_->parse_response(response.body);
+      }
+      if (api_->adapt_to_error(response.status, response.body)) {
+        request = api_->request(input);
+        --retry;
+        continue;
       }
       failure = api_->error_message(response.status, response.body);
       if (!is_retryable_status(response.status)) {

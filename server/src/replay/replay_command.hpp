@@ -14,7 +14,7 @@ struct ReplayOptions {
   std::vector<std::filesystem::path> photos;
   /** Where to write each asked-about frame's marked image; none by default. */
   std::optional<std::filesystem::path> out_dir;
-  /** `--provider`, `--model` and `--base-url`. */
+  /** `--provider`, `--model`, `--base-url` and `--effort`. */
   interpret::ModelChoice model;
 };
 

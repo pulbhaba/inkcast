@@ -32,8 +32,10 @@ std::string error_of(const interpret::ModelChoice& choice, const interpret::Envi
 }
 
 /** A choice; empty strings are flags not given. */
-interpret::ModelChoice choice(std::string provider, std::string model = {}, std::string base_url = {}) {
-  return {.provider = std::move(provider), .model = std::move(model), .base_url = std::move(base_url)};
+interpret::ModelChoice choice(std::string provider, std::string model = {}, std::string base_url = {},
+                              std::string effort = {}) {
+  return {.provider = std::move(provider), .model = std::move(model), .base_url = std::move(base_url),
+          .effort = std::move(effort)};
 }
 
 bool is_model(const interpret::ModelSetup& setup) {
@@ -102,5 +104,16 @@ TEST_CASE("flags win over INKCAST_* variables, and INKCAST_API_KEY over the prov
   CHECK(interpret::make_interpreter(choice("", "gpt-flag"), environment).description.find("gpt-flag (openai)") !=
         std::string::npos);
   CHECK(interpret::make_interpreter(choice("gemini", "g"), environment).description.find("(gemini)") !=
+        std::string::npos);
+}
+
+TEST_CASE("models are asked for low effort unless --effort or INKCAST_EFFORT says otherwise") {
+  const auto environment = environment_of({{"OPENAI_API_KEY", "sk-openai"}});
+  CHECK(interpret::make_interpreter(choice("openai", "gpt-test"), environment).description.find("effort low") !=
+        std::string::npos);
+  CHECK(interpret::make_interpreter(choice("openai", "gpt-test", "", "none"), environment).description.find("effort none") !=
+        std::string::npos);
+  const auto from_variable = environment_of({{"OPENAI_API_KEY", "sk-openai"}, {"INKCAST_EFFORT", "medium"}});
+  CHECK(interpret::make_interpreter(choice("openai", "gpt-test"), from_variable).description.find("effort medium") !=
         std::string::npos);
 }

@@ -37,6 +37,12 @@ class ModelApi {
 
   /** A failed response's status and the API's own error message, for an `InterpretError`. */
   [[nodiscard]] virtual std::string error_message(int status, std::string_view body) const = 0;
+
+  /**
+   * Called with a failed response: true when the API changed its requests to avoid the failure (it
+   * dropped a setting the model rejects, say), so the call is worth making again at once.
+   */
+  [[nodiscard]] virtual bool adapt_to_error(int /*status*/, std::string_view /*body*/) { return false; }
 };
 
 }  // namespace inkcast::interpret

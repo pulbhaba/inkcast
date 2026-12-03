@@ -20,7 +20,7 @@ struct RunOptions {
   /** Loopback by default, so only this machine can reach the server. */
   boost::asio::ip::address host = boost::asio::ip::make_address("127.0.0.1");
   std::uint16_t port = default_port;
-  /** `--provider`, `--model` and `--base-url`. */
+  /** `--provider`, `--model`, `--base-url` and `--effort`. */
   interpret::ModelChoice model;
 };
 struct ShowUsage {};

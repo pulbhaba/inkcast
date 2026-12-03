@@ -51,6 +51,8 @@ ModelSetup make_interpreter(const ModelChoice& choice, const Environment& enviro
   std::string name = pick(choice.provider, "INKCAST_PROVIDER");
   const std::string model = pick(choice.model, "INKCAST_MODEL");
   const std::string base_url = pick(choice.base_url, "INKCAST_BASE_URL");
+  const std::string effort_flag = pick(choice.effort, "INKCAST_EFFORT");
+  const std::string effort = effort_flag.empty() ? std::string(default_effort) : effort_flag;
 
   if (name.empty()) {
     if (environment("ANTHROPIC_API_KEY").empty()) {
@@ -91,12 +93,12 @@ ModelSetup make_interpreter(const ModelChoice& choice, const Environment& enviro
 
   std::unique_ptr<ModelApi> api;
   if (provider.api == ApiKind::anthropic) {
-    api = std::make_unique<AnthropicApi>(api_key, model_id);
+    api = std::make_unique<AnthropicApi>(api_key, model_id, effort);
   } else {
-    api = std::make_unique<OpenAiChatApi>(api_key, model_id, std::string(provider.display_name));
+    api = std::make_unique<OpenAiChatApi>(api_key, model_id, std::string(provider.display_name), effort);
   }
   return {.interpreter = std::make_unique<ModelInterpreter>(std::move(api), ModelInterpreterOptions{.base = *base}),
-          .description = "Asking " + model_id + " (" + name + ") at " + base_text + ".",
+          .description = "Asking " + model_id + " (" + name + ") at " + base_text + ", effort " + effort + ".",
           .warning = std::nullopt};
 }
 

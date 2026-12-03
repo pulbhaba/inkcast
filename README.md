@@ -88,7 +88,7 @@ ctest --preset macos
 
    ```sh
    export OPENAI_API_KEY=sk-...
-   inkcast --host 0.0.0.0 --provider openai --model gpt-6-luna
+   inkcast --host 0.0.0.0 --provider openai --model gpt-6-luna --effort none
    ```
 
    On macOS, allow incoming connections when the firewall asks.
@@ -111,10 +111,12 @@ The server sends each page's new ink, with numbered boxes drawn around it, to a 
 | Anything else | `openai-compatible` | `INKCAST_API_KEY`, if it needs one | Any server with OpenAI's Chat Completions API (LM Studio, vLLM, a cloud provider): give `--base-url` |
 | None | `local` | none | Simple shapes, lines and arrows only; text stays as drawn |
 
+`--effort` (or `INKCAST_EFFORT`) sets how hard a reasoning model thinks; the default is `low`. On a page of a dozen shapes, `gpt-6-luna` answered in about 3 s with `--effort none`, 8–9 s with `low`, and 20–35 s when left to its own default. A model that won't take the setting is asked without it.
+
 Every provider but `anthropic` needs `--model`, naming one of its models that reads images. `--base-url` points any provider somewhere else, such as Ollama on another machine. `INKCAST_API_KEY`, if set, is used in place of the provider's own key variable.
 
 ```sh
-inkcast --provider openai --model gpt-6-sol
+inkcast --provider openai --model gpt-6-luna --effort none
 inkcast --provider ollama --model qwen2.5vl
 inkcast replay --provider gemini --model <model> ../fixtures/*.jpg   # try a model on the fixture pages
 ```

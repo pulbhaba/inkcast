@@ -33,11 +33,19 @@ struct Provider {
 /** Every named provider; `local` (the offline recogniser) isn't one of them. */
 [[nodiscard]] const std::vector<Provider>& providers();
 
-/** What the user asked for, from flags; an empty field falls back to `INKCAST_PROVIDER`, `INKCAST_MODEL` or `INKCAST_BASE_URL`. */
+/** The effort models are asked to spend, unless `--effort` says otherwise: quick, and taken by every reasoning model. */
+inline constexpr std::string_view default_effort = "low";
+
+/**
+ * What the user asked for, from flags; an empty field falls back to `INKCAST_PROVIDER`, `INKCAST_MODEL`,
+ * `INKCAST_BASE_URL` or `INKCAST_EFFORT`.
+ */
 struct ModelChoice {
   std::string provider;
   std::string model;
   std::string base_url;
+  /** How hard a reasoning model thinks: OpenAI's `reasoning_effort`, Claude's `effort`. */
+  std::string effort;
 };
 
 /** Reads an environment variable; empty when it isn't set. Injected so tests don't touch the real environment. */

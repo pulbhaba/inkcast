@@ -156,3 +156,17 @@ TEST_CASE("an error response names the status and the API's message, from OpenAI
   CHECK(api.error_message(502, "<html>Bad gateway</html>").find("Bad gateway") != std::string::npos);
   CHECK(api.error_message(500, R"({"error":"model not found"})") == "OpenAI answered HTTP 500: model not found");
 }
+
+TEST_CASE("the effort is sent as reasoning_effort, and dropped once a model rejects it") {
+  interpret::OpenAiChatApi quick{"sk-test", "gpt-test", "OpenAI", "none"};
+  CHECK(Json::parse(quick.request(sample_input()).body)["reasoning_effort"] == "none");
+  CHECK_FALSE(Json::parse(api.request(sample_input()).body).contains("reasoning_effort"));
+
+  CHECK_FALSE(quick.adapt_to_error(401, "bad key"));
+  CHECK_FALSE(quick.adapt_to_error(400, R"({"error":{"message":"Invalid image"}})"));
+  const std::string rejected =
+      R"({"error":{"message":"Unsupported parameter: 'reasoning_effort' is not supported with this model.","type":"invalid_request_error"}})";
+  CHECK(quick.adapt_to_error(400, rejected));
+  CHECK_FALSE(Json::parse(quick.request(sample_input()).body).contains("reasoning_effort"));
+  CHECK_FALSE(quick.adapt_to_error(400, rejected));
+}

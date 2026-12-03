@@ -1,5 +1,6 @@
 #include "interpret/openai_chat_api.hpp"
 
+#include <iostream>
 #include <utility>
 
 #include <nlohmann/json.hpp>
@@ -27,8 +28,8 @@ std::string string_at(const Json& object, const char* key) {
 
 }  // namespace
 
-OpenAiChatApi::OpenAiChatApi(std::string api_key, std::string model, std::string provider)
-    : api_key_(std::move(api_key)), model_(std::move(model)), provider_(std::move(provider)) {}
+OpenAiChatApi::OpenAiChatApi(std::string api_key, std::string model, std::string provider, std::string effort)
+    : api_key_(std::move(api_key)), model_(std::move(model)), provider_(std::move(provider)), effort_(std::move(effort)) {}
 
 ApiRequest OpenAiChatApi::request(const InterpretInput& input) const {
   const OrderedJson user = OrderedJson::array({
@@ -37,12 +38,16 @@ ApiRequest OpenAiChatApi::request(const InterpretInput& input) const {
   });
   // No token limit or sampling settings: their names and ranges differ between models and servers,
   // and the answer is short.
-  const OrderedJson body = {
+  OrderedJson body = {
       {"model", model_},
       {"messages", OrderedJson::array({{{"role", "system"}, {"content", system_prompt}}, {{"role", "user"}, {"content", user}}})},
       {"response_format",
        {{"type", "json_schema"}, {"json_schema", {{"name", "inkcast_actions"}, {"strict", true}, {"schema", answer_schema()}}}}},
   };
+  // A reasoning model left to its default effort can think for half a minute over one page.
+  if (!effort_.empty()) {
+    body["reasoning_effort"] = effort_;
+  }
   Headers headers;
   if (!api_key_.empty()) {
     headers.emplace_back("Authorization", "Bearer " + api_key_);
@@ -72,6 +77,15 @@ std::vector<protocol::AiAction> OpenAiChatApi::parse_response(std::string_view b
     throw InterpretError(provider_ + "'s answer has no text");
   }
   return parse_answer(message["content"].get<std::string>(), provider_);
+}
+
+bool OpenAiChatApi::adapt_to_error(int status, std::string_view body) {
+  if (status != 400 || effort_.empty() || body.find("reasoning_effort") == std::string_view::npos) {
+    return false;
+  }
+  std::clog << "inkcast: " << model_ << " won't take reasoning_effort " << effort_ << "; asking without it\n";
+  effort_.clear();
+  return true;
 }
 
 std::string OpenAiChatApi::error_message(int status, std::string_view body) const {
