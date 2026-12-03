@@ -1,0 +1,7 @@
+<!-- Adds the installed bin folder to the system PATH; removed again on uninstall.
+     The Id is CPack's id for the file bin/inkcast.exe in the "cli" component; cpack fails if it matches nothing. -->
+<CPackWiXPatch>
+  <CPackWiXFragment Id="CM_CP_cli.bin.inkcast.exe">
+    <Environment Id="InkcastPath" Name="PATH" Value="[INSTALL_ROOT]bin" Action="set" Part="last" System="yes" Permanent="no" />
+  </CPackWiXFragment>
+</CPackWiXPatch>

@@ -88,3 +88,5 @@ target_compile_definitions(inkcast_tests PRIVATE
 inkcast_warnings(inkcast_tests)
 include("${doctest_DIR}/doctest.cmake")
 doctest_discover_tests(inkcast_tests)
+
+include(cmake/packaging.cmake)
