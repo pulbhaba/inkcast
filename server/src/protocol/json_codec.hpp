@@ -21,6 +21,7 @@
 #include "protocol/board_op.hpp"
 #include "protocol/browser_message.hpp"
 #include "protocol/phone_message.hpp"
+#include "protocol/viewer_message.hpp"
 
 namespace inkcast::protocol {
 
@@ -151,6 +152,8 @@ INKCAST_JSON_CODEC(Stage);
 INKCAST_JSON_CODEC(Timings);
 INKCAST_JSON_CODEC(StatusMessage);
 INKCAST_JSON_CODEC(WarningMessage);
+INKCAST_JSON_CODEC(RequestStateMessage);
+INKCAST_JSON_CODEC(ClearMessage);
 INKCAST_JSON_CODEC(RegionEnd);
 INKCAST_JSON_CODEC(ObjectEnd);
 INKCAST_JSON_CODEC(ShapeAction);

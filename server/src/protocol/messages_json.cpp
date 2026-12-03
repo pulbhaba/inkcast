@@ -90,6 +90,18 @@ void from_json(const Json& json, WarningMessage& message) {
   message = read_object(json, "warning", [](ObjectReader& r) { return WarningMessage{.message = r.text("message")}; });
 }
 
+// Viewer messages, which carry nothing but their type
+
+void to_json(Json& json, const RequestStateMessage&) { json = Json::object(); }
+void from_json(const Json& json, RequestStateMessage& message) {
+  message = read_object(json, "requestState", [](ObjectReader&) { return RequestStateMessage{}; });
+}
+
+void to_json(Json& json, const ClearMessage&) { json = Json::object(); }
+void from_json(const Json& json, ClearMessage& message) {
+  message = read_object(json, "clear", [](ObjectReader&) { return ClearMessage{}; });
+}
+
 // AI actions
 
 void to_json(Json& json, const RegionEnd& end) { json = Json{{"regionId", end.region_id}}; }
@@ -156,10 +168,12 @@ std::string serialise(const Message& message) {
 
 template ParseResult<PhoneMessage> parse<PhoneMessage>(std::string_view);
 template ParseResult<BrowserMessage> parse<BrowserMessage>(std::string_view);
+template ParseResult<ViewerMessage> parse<ViewerMessage>(std::string_view);
 template ParseResult<BoardOp> parse<BoardOp>(std::string_view);
 template ParseResult<AiAction> parse<AiAction>(std::string_view);
 template std::string serialise<PhoneMessage>(const PhoneMessage&);
 template std::string serialise<BrowserMessage>(const BrowserMessage&);
+template std::string serialise<ViewerMessage>(const ViewerMessage&);
 template std::string serialise<BoardOp>(const BoardOp&);
 template std::string serialise<AiAction>(const AiAction&);
 

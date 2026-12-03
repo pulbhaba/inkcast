@@ -68,5 +68,6 @@ void check_examples(std::string_view folder) {
 
 TEST_CASE("phone message examples") { check_examples<protocol::PhoneMessage>("phone-message"); }
 TEST_CASE("browser message examples") { check_examples<protocol::BrowserMessage>("browser-message"); }
+TEST_CASE("viewer message examples") { check_examples<protocol::ViewerMessage>("viewer-message"); }
 TEST_CASE("board op examples") { check_examples<protocol::BoardOp>("board-op"); }
 TEST_CASE("AI action examples") { check_examples<protocol::AiAction>("ai-action"); }

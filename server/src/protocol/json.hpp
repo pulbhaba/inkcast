@@ -9,6 +9,7 @@
 #include "protocol/board_op.hpp"
 #include "protocol/browser_message.hpp"
 #include "protocol/phone_message.hpp"
+#include "protocol/viewer_message.hpp"
 
 namespace inkcast::protocol {
 
@@ -22,7 +23,8 @@ using ParseResult = std::variant<Message, ParseError>;
 /** The messages that travel on their own, each with examples in protocol/examples/. */
 template <class T>
 concept TopLevelMessage = std::same_as<T, PhoneMessage> || std::same_as<T, BrowserMessage> ||
-                          std::same_as<T, BoardOp> || std::same_as<T, AiAction>;
+                          std::same_as<T, ViewerMessage> || std::same_as<T, BoardOp> ||
+                          std::same_as<T, AiAction>;
 
 /**
  * Parses one message from JSON text. Anything that breaks the protocol is a ParseError: invalid
