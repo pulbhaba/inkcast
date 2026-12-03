@@ -17,7 +17,7 @@ struct InterpreterOptions {
   std::string model = default_model;
 };
 
-/** The interpreter the options call for. For now that is always the NullInterpreter. */
+/** Claude when there is an API key; otherwise the NullInterpreter, which shows every region as drawn. */
 std::unique_ptr<VisionInterpreter> make_interpreter(const InterpreterOptions& options);
 
 /** The warning browsers get when there is no model to ask, so they know why ink shows as drawn. */
