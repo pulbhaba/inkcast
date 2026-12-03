@@ -24,4 +24,9 @@ struct InkMask {
   PaperGrid paper;
 };
 
+/** The same page with no ink on it: the "previous" page for a session's first frame, so all its ink is new. */
+inline InkMask without_ink(const InkMask& page) {
+  return {{page.ink.width, page.ink.height, image::Bytes(page.ink.bits.size(), 0)}, page.paper};
+}
+
 }  // namespace inkcast::ink

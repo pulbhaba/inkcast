@@ -45,6 +45,8 @@ ctest --preset macos
 
 `inkcast --port <n>` picks another port.
 
+`inkcast debug [--out <dir>] <photo.jpg>...` runs photos of a page, in order, through the ink pipeline and writes each frame's ink mask and the numbered image the model would see to `inkcast-debug/`. `fixtures/` holds generated pages to try it on; `make-fixtures <dir>` regenerates them.
+
 ## Licence
 
 [AGPL-3.0](LICENSE). If you run a modified copy as a service, you must publish its source.

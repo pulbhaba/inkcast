@@ -9,13 +9,16 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/signal_set.hpp>
 
+#include "debug/debug_command.hpp"
 #include "http/http_server.hpp"
 #include "util/overloaded.hpp"
 
 namespace {
 
 constexpr std::uint16_t default_port = 8686;
-constexpr std::string_view usage = "Usage: inkcast [--port <number>]\n";
+constexpr std::string_view usage =
+    "Usage: inkcast [--port <number>]                    run the server\n"
+    "       inkcast debug [--out <dir>] <photo.jpg>...   run photos through the ink pipeline\n";
 
 struct RunOptions {
   std::uint16_t port = default_port;
@@ -24,9 +27,33 @@ struct ShowUsage {};
 struct UsageError {
   std::string_view message;
 };
-using Command = std::variant<RunOptions, ShowUsage, UsageError>;
+using inkcast::debug::DebugOptions;
+using Command = std::variant<RunOptions, DebugOptions, ShowUsage, UsageError>;
+
+/** `args` are the arguments after `debug`. */
+Command parse_debug(std::span<char* const> args) {
+  DebugOptions options;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--out") {
+      if (i + 1 == args.size()) {
+        return UsageError{"--out needs a directory"};
+      }
+      options.out_dir = args[++i];
+    } else {
+      options.photos.emplace_back(arg);
+    }
+  }
+  if (options.photos.empty()) {
+    return UsageError{"debug needs at least one photo"};
+  }
+  return options;
+}
 
 Command parse_command(std::span<char* const> args) {
+  if (args.size() > 1 && std::string_view{args[1]} == "debug") {
+    return parse_debug(args.subspan(2));
+  }
   RunOptions options;
   for (std::size_t i = 1; i < args.size(); ++i) {
     const std::string_view arg = args[i];
@@ -64,6 +91,7 @@ int main(int argc, char* argv[]) {
   try {
     return std::visit(inkcast::Overloaded{
                           [](const RunOptions& options) { return run(options); },
+                          [](const DebugOptions& options) { return inkcast::debug::run_debug(options); },
                           [](ShowUsage) {
                             std::cout << usage;
                             return 0;
