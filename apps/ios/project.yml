@@ -1,7 +1,7 @@
 # XcodeGen spec: `xcodegen generate` writes Inkcast.xcodeproj, which isn't committed.
 name: Inkcast
 options:
-  bundleIdPrefix: app.inkcast
+  bundleIdPrefix: tech.akbo
   deploymentTarget:
     # iOS 17 keeps the iPhone XS and XR, whose last release is iOS 18.
     iOS: "17.0"
@@ -19,7 +19,7 @@ targets:
     scheme: {}
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.inkcast.capture
+        PRODUCT_BUNDLE_IDENTIFIER: tech.akbo.inkcast
         # Xcode generates the standard keys and merges in Info.plist, which xtool.yml shares.
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Inkcast/Info.plist

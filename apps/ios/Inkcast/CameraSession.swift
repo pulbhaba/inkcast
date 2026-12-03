@@ -17,7 +17,7 @@ enum CameraError: LocalizedError {
 final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     /// Frames arrive on this queue, and every tick runs on it.
-    let queue = DispatchQueue(label: "app.inkcast.capture.camera")
+    let queue = DispatchQueue(label: "tech.akbo.inkcast.camera")
     /// Set before `start()`.
     var onFrame: ((CVPixelBuffer) -> Void)?
     private var device: AVCaptureDevice?

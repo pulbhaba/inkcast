@@ -32,7 +32,7 @@ An iOS app has to be signed before it installs, and a free Apple ID can sign one
 
 The app builds two ways from the same sources and `Inkcast/Info.plist`: as a Swift package (`Package.swift`, `xtool.yml`) with [xtool](https://xtool.sh), or as an Xcode project (`project.yml`).
 
-A free Apple ID needs a bundle identifier no one else has used, so change `app.inkcast.capture` to your own, such as `com.<you>.inkcast`, in `xtool.yml` or in Xcode.
+A free Apple ID needs a bundle identifier no one else has used, so if you build it with your own Apple ID, change `tech.akbo.inkcast` to an identifier of your own, such as `com.<you>.inkcast`, in `xtool.yml` or in Xcode.
 
 ### xtool
 
