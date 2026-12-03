@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "inkcast",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "builtin-baseline": "389fc9ebdbd27df4b0a0889467308fbd21d9ff45",
+  "dependencies": [
+    "boost-beast",
+    "doctest",
+    "nlohmann-json"
+  ]
+}
