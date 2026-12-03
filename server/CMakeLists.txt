@@ -51,6 +51,7 @@ add_library(inkcast_core STATIC
   src/ink/marked_image.cpp
   src/ink/region_diff.cpp
   src/protocol/board_json.cpp
+  src/protocol/frame_message.cpp
   src/protocol/json_reader.cpp
   src/protocol/messages_json.cpp
   "${web_assets_cpp}")
@@ -80,6 +81,7 @@ add_executable(inkcast_tests
   tests/action_planner_test.cpp
   tests/board_store_test.cpp
   tests/command_test.cpp
+  tests/frame_message_test.cpp
   tests/http_server_test.cpp
   tests/ink_extractor_test.cpp
   tests/latest_frame_slot_test.cpp
