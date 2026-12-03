@@ -6,7 +6,7 @@ Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a h
 
 - **Repo / branch:** `~/projects/inkcast`, `main`, public on GitHub (`pulbhaba/inkcast`).
 - **Licence:** AGPL-3.0.
-- **Status:** version 1 being tested; v0.1.0 was a preview pre-release.
+- **Status:** version 1.0.0 released 2026-12-03, after the user tested the macOS package on a MacBook; v0.1.0 was a preview pre-release.
 
 ---
 
@@ -16,7 +16,7 @@ Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a h
 - **First run against real models, 2026-12-03:** a hand-drawn page from an iPhone, read by OpenAI's `gpt-6-sol` and `gpt-6-luna`, came out as circles with their labels, a rectangle, text and arrows. The user found it working. `gpt-6-luna` is the cheapest model on the user's key and the one they use.
 - **Version 1 ships without milestone 5.** Plain `ws://` on a trusted network, with no pairing, TLS or QR code, is how the user expects version 1 to work. Over a tailnet, `tailscale serve` adds HTTPS.
 - **Version 2:** board snapshots in `~/.inkcast/sessions/`, the browser's camera view of the last frame, the web favicon, and milestone 5.
-- **Before releasing version 1:** the user tests the macOS package on a MacBook, then tags the release.
+- **Version 1.0.0:** the user tested the macOS package on a MacBook and released it on 2026-12-03.
 
 ---
 
@@ -302,4 +302,4 @@ Default: Haiku 5.5 (decided 2026-12-03); the eval confirms it, and Sonnet 5.5 is
 
 ### Open questions
 
-- Whether version 1 is tagged `v1.0.0` (the release job marks only 0.x versions as pre-releases).
+None.

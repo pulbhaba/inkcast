@@ -13,7 +13,7 @@ Inkcast turns what you draw on paper into a clean, live diagram in your browser.
 
 ## Status
 
-Version 1 is close. Drawing on paper with a phone over it shows clean shapes, labels, text and arrows in the browser, tested with an iPhone XS Max, an Android 9 phone and OpenAI's models. Known limits of version 1:
+Version 1.0. Drawing on paper with a phone over it shows clean shapes, labels, text and arrows in the browser, tested with an iPhone XS Max, an Android 9 phone and OpenAI's models. Known limits of version 1:
 
 - **For a network you trust only.** The phone and the browser reach the server over plain HTTP and WebSocket, with no pairing or encryption: anyone on the same network can watch the board, clear it or send pages. Over a Tailscale tailnet, `tailscale serve` adds HTTPS and keeps others out (see Docker).
 - **The board lives in memory.** Restarting the server starts a new, empty board.
