@@ -13,6 +13,7 @@
 #include "debug/debug_command.hpp"
 #include "http/http_server.hpp"
 #include "interpret/interpreter_factory.hpp"
+#include "replay/replay_command.hpp"
 #include "session/session_hub.hpp"
 #include "util/overloaded.hpp"
 
@@ -22,8 +23,11 @@ using namespace inkcast::cli;
 namespace interpret = inkcast::interpret;
 
 constexpr std::string_view usage =
-    "Usage: inkcast [--host <ip>] [--port <number>]      run the server (default 127.0.0.1:8686)\n"
-    "       inkcast debug [--out <dir>] <photo.jpg>...   run photos through the ink pipeline\n";
+    "Usage: inkcast [--host <ip>] [--port <number>] [--model <id>]       run the server (default 127.0.0.1:8686)\n"
+    "       inkcast debug [--out <dir>] <photo.jpg>...                   run photos through the ink pipeline\n"
+    "       inkcast replay [--out <dir>] [--model <id>] <photo.jpg>...   run photos through the whole pipeline\n"
+    "                                                                    and print the board\n"
+    "The model (default claude-haiku-5-5) is asked when ANTHROPIC_API_KEY is set.\n";
 
 /** An environment variable's value, or empty. MSVC deprecates getenv, so Windows uses _dupenv_s. */
 std::string environment(const char* name) {
@@ -42,12 +46,12 @@ std::string environment(const char* name) {
 #endif
 }
 
-interpret::InterpreterOptions interpreter_options() {
-  return {.api_key = environment("ANTHROPIC_API_KEY"), .model = interpret::default_model};
+interpret::InterpreterOptions interpreter_options(const std::string& model) {
+  return {.api_key = environment("ANTHROPIC_API_KEY"), .model = model};
 }
 
 int run(const RunOptions& options) {
-  const auto interpreter = interpreter_options();
+  const auto interpreter = interpreter_options(options.model);
   boost::asio::io_context io;
   inkcast::session::SessionHub hub(io.get_executor(), interpret::make_interpreter(interpreter),
                                    interpret::interpreter_warning(interpreter));
@@ -65,6 +69,15 @@ int run(const RunOptions& options) {
   return 0;
 }
 
+int replay(const inkcast::replay::ReplayOptions& options) {
+  const auto interpreter_settings = interpreter_options(options.model);
+  if (const auto warning = interpret::interpreter_warning(interpreter_settings)) {
+    std::cerr << *warning << "\n";
+  }
+  const auto interpreter = interpret::make_interpreter(interpreter_settings);
+  return inkcast::replay::run_replay(options, *interpreter);
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -73,6 +86,7 @@ int main(int argc, char* argv[]) {
     return std::visit(inkcast::Overloaded{
                           [](const RunOptions& options) { return run(options); },
                           [](const inkcast::debug::DebugOptions& options) { return inkcast::debug::run_debug(options); },
+                          [](const inkcast::replay::ReplayOptions& options) { return replay(options); },
                           [](ShowUsage) {
                             std::cout << usage;
                             return 0;

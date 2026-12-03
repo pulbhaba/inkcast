@@ -26,8 +26,36 @@ Command parse_debug(std::span<char* const> args) {
   return options;
 }
 
-/** Sets one `--port` or `--host` value; returns the error message, or an empty one. */
+/** `args` are the arguments after `replay`. */
+Command parse_replay(std::span<char* const> args) {
+  replay::ReplayOptions options;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--out" || arg == "--model") {
+      if (i + 1 == args.size()) {
+        return UsageError{arg == "--out" ? "--out needs a directory" : "--model needs a model id"};
+      }
+      if (arg == "--out") {
+        options.out_dir = args[++i];
+      } else {
+        options.model = args[++i];
+      }
+    } else {
+      options.photos.emplace_back(arg);
+    }
+  }
+  if (options.photos.empty()) {
+    return UsageError{"replay needs at least one photo"};
+  }
+  return options;
+}
+
+/** Sets one `--port`, `--host` or `--model` value; returns the error message, or an empty one. */
 std::string_view set_option(RunOptions& options, std::string_view name, std::string_view value) {
+  if (name == "--model") {
+    options.model = value;
+    return "";
+  }
   if (name == "--port") {
     const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), options.port);
     return error != std::errc{} || end != value.data() + value.size() ? "--port needs a number from 0 to 65535" : "";
@@ -43,13 +71,16 @@ Command parse_command(std::span<char* const> args) {
   if (args.size() > 1 && std::string_view{args[1]} == "debug") {
     return parse_debug(args.subspan(2));
   }
+  if (args.size() > 1 && std::string_view{args[1]} == "replay") {
+    return parse_replay(args.subspan(2));
+  }
   RunOptions options;
   for (std::size_t i = 1; i < args.size(); ++i) {
     const std::string_view arg = args[i];
     if (arg == "--help" || arg == "-h") {
       return ShowUsage{};
     }
-    if ((arg != "--port" && arg != "--host") || i + 1 == args.size()) {
+    if ((arg != "--port" && arg != "--host" && arg != "--model") || i + 1 == args.size()) {
       return UsageError{"unknown or incomplete option"};
     }
     const std::string_view message = set_option(options, arg, args[++i]);

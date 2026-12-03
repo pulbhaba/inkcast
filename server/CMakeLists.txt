@@ -71,7 +71,7 @@ if(WIN32)
 endif()
 inkcast_warnings(inkcast_core)
 
-add_executable(inkcast src/main.cpp src/debug/debug_command.cpp)
+add_executable(inkcast src/main.cpp src/debug/debug_command.cpp src/replay/replay_command.cpp)
 target_link_libraries(inkcast PRIVATE inkcast_core)
 inkcast_warnings(inkcast)
 
