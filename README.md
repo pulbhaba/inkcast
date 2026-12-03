@@ -4,7 +4,7 @@ Inkcast turns what you draw on paper into a clean, live diagram in your browser.
 
 ## Parts
 
-- **`server/`**: the `inkcast` executable (C++20, Boost.Beast). It receives pages from the phone, finds the new ink, asks a vision model what it is, keeps the board and pushes changes to browsers. The web viewer is embedded in the binary, so a release is one file.
+- **`server/`**: the `inkcast` executable (C++20, Boost.Beast). It receives pages from the phone, finds the new ink, asks a vision model what it is, keeps the board and pushes changes to browsers. The web viewer is embedded in the binary, so a release is one file. Without `ANTHROPIC_API_KEY` it recognises simple shapes, lines and arrows itself (`server/sketch/`) and shows text and other ink as drawn.
 - **`web/`**: the read-only browser viewer (React, Vite, Excalidraw).
 - **`apps/ios/`**: the iOS capture app (SwiftUI, AVFoundation, Vision). Like the Android app, it saves the pages it would send, for `inkcast debug`, until the server takes frames from a phone.
 - **`apps/android/`**: the Android capture app (Kotlin, CameraX). Until the server takes frames from a phone, it saves the pages it would send, for `inkcast debug`.
