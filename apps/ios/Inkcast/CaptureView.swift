@@ -18,6 +18,15 @@ struct CaptureView: View {
                 Text("Session \(state.session ?? "not started") · \(state.frames.count) frame(s) in Files › Inkcast")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                Text(Self.describe(state.connection, sent: state.framesSent))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                TextField("Server, such as 192.168.0.97:8686", text: Binding(get: { state.server }, set: controller.setServer))
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(state.capturing)
                 Picker("Look every", selection: Binding(get: { state.intervalSeconds }, set: controller.setInterval)) {
                     ForEach(1...3, id: \.self) { seconds in
                         Text("\(seconds) s").tag(seconds)
@@ -42,6 +51,16 @@ struct CaptureView: View {
             .padding()
         }
         .onAppear(perform: controller.startCamera)
+    }
+
+    private static func describe(_ connection: Connection, sent: Int) -> String {
+        let link = switch connection {
+        case .off: "Not connected"
+        case let .connecting(server): "Connecting to \(server)…"
+        case let .connected(server): "Connected to \(server)"
+        case let .unreachable(server): "Can't reach the server at \(server)"
+        }
+        return "\(link) · \(sent) frame(s) sent"
     }
 }
 

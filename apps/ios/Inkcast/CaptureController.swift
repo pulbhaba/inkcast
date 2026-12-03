@@ -10,15 +10,20 @@ struct CaptureState {
     var imageAspect = 3.0 / 4.0
     var session: String?
     var frames: [URL] = []
+    /// The server's address as typed; empty to only save frames.
+    var server = ""
+    var connection = Connection.off
+    var framesSent = 0
     var status = "Drag the corners onto the page, or find it, then start."
 }
 
 /// Runs one tick every `intervalSeconds` while capturing: flattens the page, checks it with the `StabilityGate` and
-/// saves the pages it lets through. `state` lives on the main thread; ticks run on the camera's queue and keep their
+/// saves the pages it lets through, sending them to the server too when one is set. `state` lives on the main thread; ticks run on the camera's queue and keep their
 /// own copy of the settings, so the two threads share nothing but the messages between them.
 final class CaptureController: ObservableObject {
     @Published private(set) var state = CaptureState()
     let camera = CameraSession()
+    private let uploader = FrameUploader()
 
     private let images = PageImages()
     private let hands = HandDetector()
@@ -35,6 +40,16 @@ final class CaptureController: ObservableObject {
     private var lastSaved: Thumb?
     private var nextTickAt: TimeInterval = 0
     private var lastAspect = 0.0
+
+    private static let serverKey = "server"
+
+    init() {
+        state.server = UserDefaults.standard.string(forKey: Self.serverKey) ?? ""
+        uploader.onChange = { [weak self] connection, sent in
+            self?.state.connection = connection
+            self?.state.framesSent = sent
+        }
+    }
 
     func startCamera() {
         camera.onFrame = { [weak self] frame in self?.onFrame(frame) }
@@ -60,7 +75,20 @@ final class CaptureController: ObservableObject {
         camera.queue.async { self.findPageRequested = true }
     }
 
+    /// Only while paused; the address is kept for the next launch.
+    func setServer(_ text: String) {
+        state.server = text
+        UserDefaults.standard.set(text, forKey: Self.serverKey)
+    }
+
     func start() {
+        if !state.server.allSatisfy(\.isWhitespace) {
+            guard let address = ServerAddress(state.server) else {
+                state.status = "That isn't a server address; type one such as 192.168.0.97:8686."
+                return
+            }
+            uploader.start(address)
+        }
         camera.lock()
         state.capturing = true
         state.status = "Watching the page."
@@ -84,6 +112,7 @@ final class CaptureController: ObservableObject {
         state.capturing = false
         state.status = "Paused."
         camera.unlock()
+        uploader.stop()
         camera.queue.async { self.tickCapturing = false }
     }
 
@@ -128,6 +157,7 @@ final class CaptureController: ObservableObject {
             return
         }
         nextTickAt = now + Double(tickInterval)
+        let capturedAt = Date()
         guard let page = images.flatten(CIImage(cvPixelBuffer: frame), quad: tickQuad) else {
             return publish("The corners don't outline a page; pause and move them.")
         }
@@ -139,14 +169,17 @@ final class CaptureController: ObservableObject {
         case .handOverPage: publish("Hand over the page.")
         case .pageChanging: publish("Page changing.")
         case .unchanged: publish("No new ink.")
-        case .send: save(page, thumb: thumb, to: store)
+        case .send: save(page, thumb: thumb, capturedAt: capturedAt, to: store)
         }
     }
 
-    private func save(_ page: CIImage, thumb: Thumb, to store: FrameStore) {
+    /// Sends the page to the server when connected, and saves it to Files either way, so `inkcast debug` can still
+    /// read the session.
+    private func save(_ page: CIImage, thumb: Thumb, capturedAt: Date, to store: FrameStore) {
         guard let jpeg = images.jpeg(page) else {
             return publish("Couldn't encode the frame.")
         }
+        uploader.send(jpeg, capturedAt: capturedAt)
         do {
             try store.save(jpeg)
         } catch {

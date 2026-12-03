@@ -1,7 +1,8 @@
 import Foundation
 
 /// Saves each page the gate sends as <session>/frame-0001.jpg, and so on, in the app's Documents folder, which the
-/// Files app shows under On My iPhone › Inkcast. Until the server takes frames from a phone, `inkcast debug` reads them.
+/// Files app shows under On My iPhone › Inkcast. They are kept even when the server gets them, so `inkcast debug` can
+/// replay a session offline.
 final class FrameStore {
     let session: String
     private let folder: URL

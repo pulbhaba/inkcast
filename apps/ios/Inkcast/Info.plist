@@ -8,6 +8,13 @@
 	<string>0.1.0</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Inkcast watches the page you draw on.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Inkcast sends each page to the Inkcast server on your computer.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>
