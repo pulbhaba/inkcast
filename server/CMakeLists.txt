@@ -56,6 +56,7 @@ add_library(inkcast_core STATIC
   src/protocol/frame_message.cpp
   src/protocol/json_reader.cpp
   src/protocol/messages_json.cpp
+  src/session/frame_pipeline.cpp
   "${web_assets_cpp}")
 target_include_directories(inkcast_core PUBLIC src)
 target_include_directories(inkcast_core SYSTEM PRIVATE "${Stb_INCLUDE_DIR}")
@@ -84,6 +85,7 @@ add_executable(inkcast_tests
   tests/board_store_test.cpp
   tests/command_test.cpp
   tests/frame_message_test.cpp
+  tests/frame_pipeline_test.cpp
   tests/http_server_test.cpp
   tests/ink_extractor_test.cpp
   tests/interpreter_factory_test.cpp
