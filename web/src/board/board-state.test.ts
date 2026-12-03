@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Board, BoardObject, BoardOp } from "../protocol/browser-message";
-import { applyPatch } from "./board-state";
+import { applyPatch, initialSync, syncBoard } from "./board-state";
 import type { PatchResult } from "./board-state";
 
 const board: Board = {
@@ -80,5 +80,32 @@ describe("applyPatch", () => {
     );
     expect(next.connections.map((connection) => connection.id)).toEqual(["con-1"]);
     expect(next.objects.map((object) => object.kind)).toEqual(["diamond", "ink"]);
+  });
+});
+
+describe("syncBoard", () => {
+  it("takes the whole board from initialState, even at a lower revision after a clear", () => {
+    const { state } = syncBoard(initialSync, { type: "initialState", board });
+    const cleared = syncBoard(state, { type: "initialState", board: { revision: 2, objects: [], connections: [] } });
+    expect(cleared).toEqual({ state: { board: { revision: 2, objects: [], connections: [] }, awaitingState: false }, requestState: false });
+  });
+
+  it("requests the board once per gap and resumes when it arrives", () => {
+    const start = { board, awaitingState: false };
+    const gap = syncBoard(start, { type: "patch", revision: 5, ops: [] });
+    expect(gap.requestState).toBe(true);
+    const again = syncBoard(gap.state, { type: "patch", revision: 6, ops: [] });
+    expect(again.requestState).toBe(false);
+    const resumed = syncBoard(again.state, { type: "initialState", board: { ...board, revision: 6 } });
+    expect(resumed.state).toEqual({ board: { ...board, revision: 6 }, awaitingState: false });
+  });
+
+  it("requests the board when a patch comes before any board", () => {
+    expect(syncBoard(initialSync, { type: "patch", revision: 1, ops: [] }).requestState).toBe(true);
+  });
+
+  it("leaves the state alone for a replayed patch", () => {
+    const start = { board, awaitingState: false };
+    expect(syncBoard(start, { type: "patch", revision: 3, ops: [createDiamond] })).toEqual({ state: start, requestState: false });
   });
 });

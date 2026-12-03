@@ -10,6 +10,32 @@ export type Patch = { revision: number; ops: BoardOp[] };
 /** `resync` means the board can't be brought up to date from this patch; send `requestState`. */
 export type PatchResult = { kind: "applied"; board: Board } | { kind: "stale" } | { kind: "resync" };
 
+/** What the browser knows: the board once `initialState` has arrived, and whether it has asked for it again. */
+export type SyncState = { board: Board | null; awaitingState: boolean };
+
+export type BoardMessage = { type: "initialState"; board: Board } | ({ type: "patch" } & Patch);
+
+export const initialSync: SyncState = { board: null, awaitingState: false };
+
+/**
+ * Takes a board message and says whether to send `requestState`. It asks once per gap: patches that keep
+ * arriving while the answer is on its way would otherwise each send another request.
+ */
+export function syncBoard(state: SyncState, message: BoardMessage): { state: SyncState; requestState: boolean } {
+  if (message.type === "initialState") {
+    return { state: { board: message.board, awaitingState: false }, requestState: false };
+  }
+  const result: PatchResult = state.board === null ? { kind: "resync" } : applyPatch(state.board, message);
+  switch (result.kind) {
+    case "applied":
+      return { state: { ...state, board: result.board }, requestState: false };
+    case "stale":
+      return { state, requestState: false };
+    case "resync":
+      return { state: { ...state, awaitingState: true }, requestState: !state.awaitingState };
+  }
+}
+
 export function applyPatch(board: Board, patch: Patch): PatchResult {
   if (patch.revision <= board.revision) {
     return { kind: "stale" };
