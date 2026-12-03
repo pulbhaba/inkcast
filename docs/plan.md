@@ -198,7 +198,7 @@ Each milestone ends with something that runs. Tests go in the same commit as the
 7. **Release.** Timings panel, the installers, the Docker image and the release workflow. Scaffolding done 2026-12-03: CPack builds the `.pkg`, `.msi`, `.deb`, `.rpm` and archives, the `Dockerfile` and compose example, `--host`, and CI that builds the installers (Linux arm64 included) and the image for amd64 and arm64, pushing it to GHCR on `v*` tags. Still to do: a release job on `v*` tags that uploads the installers to GitHub Releases, checking each installer on a clean machine, and a README with the mount setup and a short demo GIF.
 
 8. **Splitting ink into drawings** (version 2). The first step towards reading pages without a model, and it helps the model too, since it names regions. See Version 2: local recognition.
-9. **More shapes in `sketch`** (version 2). Triangles, pentagons, hexagons and stars fitted the way rectangles and ellipses are now, and curved or elbow connectors. See Version 2: local recognition.
+9. **More shapes in `sketch`, and drawings for our own model** (version 2). Triangles, pentagons, hexagons and stars fitted the way rectangles and ellipses are now, curved or elbow connectors, and an opt-in collection of traced drawings to train our own shape model on. See Version 2: local recognition.
 
 ---
 
@@ -213,9 +213,17 @@ Added 2026-12-04. Without a model, the server reads only lone rectangles, ellips
 - **Split a closed shape from the strokes touching it.** Fill the paper the shape encloses, as `sketch` already does. The outline is the ink within a stroke width of that filled inside, and ink leaving it (an arrow, a connector) becomes its own region. This also closes the future concern about arrows drawn before capture starts.
 - **Join a broken stroke.** Two fragments whose ends point at each other across a small gap (a few stroke widths, directions within about 20°) are one stroke, as with a faint arrow shaft. This is separate from letter grouping, which joins by box distance.
 - **Keep what's inside a shape apart from it.** Writing or a ring inside a closed shape is its own region, marked as inside that shape, so the planner can make it the shape's label without asking.
+- **Recover the strokes.** A test on 2026-12-04 recovered 11 of the 12 strokes in the diagram on the Oukitel page, with no model: thin the ink to lines, merge the pixels where lines meet into one junction, prune the short spurs thinning leaves, and at each junction continue through the two straightest branches. Each circle, the box and each arrow shaft came out as one stroke, an arrow was cut free of the circle it touches, and a faint broken shaft was joined across its gap. The misses: an arrowhead tangled with both its shaft and a circle split into its two barbs, and small handwriting broke into pieces. The strokes give the splitting above, and they are what milestone 9 collects. The test was one page; try more before building on it, especially arrows that end exactly on an outline.
 - **Be measured on real pages.** Add real phone pages to `fixtures/` with the expected regions written down (one box per drawing), and a test that counts how many regions match. The Android page above is the first; more from the iPhone.
 
 **Milestone 9: more shapes in `sketch`.** Closed shapes are fitted to their filled inside and scored by overlap, which the test showed is the reliable way to read photographed ink. Add triangles, pentagons, hexagons and stars as more fitted outlines, and curved and elbow connectors as open strokes. Same rule as now: anything unsure stays as ink. Each new kind needs an Excalidraw mapping in `SceneMapper`; kinds Excalidraw lacks (a star, a hexagon) become line shapes.
+
+**Drawings for our own model** (added 2026-12-04). The test showed a small stroke model reads closed shapes well. We can't use that one, but we can train our own, openly licensed, if we have the drawings:
+
+- **Collect.** `inkcast --collect <dir>`, off by default, saves each region of new ink as its crop, its traced strokes as JSON, and the kind it was read as, with which reader said so (`sketch` or the model, and which one). Nothing leaves the machine; sending drawings in is up to the person.
+- **Labels.** From `sketch`'s confident answers, the general model's answers, and a person checking them, with a small labelling page in the viewer, if needed, to confirm or correct a kind. **Never from the `desert-ant-labs/shapes` model:** its terms forbid using its outputs to train a competing model or to assemble a competing dataset, and that clause outlasts the licence. Check the general model provider's terms the same way before training on its answers.
+- **More drawings.** `sketch`'s own test generator makes synthetic drawings. Public sets such as Quick, Draw! and DIDI may help, once their licences are checked.
+- **Training** comes after enough is collected, as its own milestone: a small model on the traced strokes, small enough to run in the server without a heavy runtime, published under an open licence with its data. Its size, runtime and how much data is enough are open questions.
 
 **Still open:** reading writing without a model. That needs an openly licensed handwriting recogniser small enough to bundle (see Open questions).
 
@@ -234,7 +242,7 @@ Added 2026-12-04. Without a model, the server reads only lone rectangles, ellips
 | 7 Release: installers, image, release workflow | M | 2–3 |
 | **Total** | | 23–29 |
 | 8 Splitting ink into drawings (v2) | M | 3–4 |
-| 9 More shapes in `sketch` (v2) | M | 2–3 |
+| 9 More shapes in `sketch`, collecting drawings (v2) | M | 3–4 |
 
 Milestone 3 is the riskiest and the one most likely to grow: getting recognition right on messy real drawings. C++ adds time to milestones 1, 2, 4 and 5: the CMake, vcpkg and three-OS CI setup, our own image functions in place of `sharp`, and Beast for WebSocket and TLS.
 
@@ -279,6 +287,7 @@ Milestone 3 is the riskiest and the one most likely to grow: getting recognition
 | Snapshots, camera view, favicon | In v1; in v2 | **Version 2** | user, 2026-12-03 |
 | Shape recognition without a model | `desert-ant-labs/shapes`; grow `sketch` | **Grow `sketch`**. The shapes model read closed shapes well, but its licence (Desert Ant Labs Source-Available 1.2) allows loading it only through their SDK (Swift, Kotlin, JavaScript; not C++), production use needs an API key per developer account and an online licence check with no opt-out, offline use needs a custom agreement, and it says it isn't open source. That doesn't fit a self-hosted AGPL server | user, 2026-12-04 |
 | Order of the local recognition work | More shapes first; splitting ink into drawings first | **Splitting first**: on a real page it decided more than the shape reader did, and it helps the model too | user, 2026-12-04 |
+| Our own shape model | None; train one on drawings Inkcast collects | **Collect drawings in milestone 9, train later**: an openly licensed model in place of the one we can't use. Labels never come from `desert-ant-labs/shapes` | user, 2026-12-04 |
 
 ---
 
@@ -329,3 +338,4 @@ Default: Haiku 5.5 (decided 2026-12-03); the eval confirms it, and Sonnet 5.5 is
 ### Open questions
 
 - **Writing without a model.** Which openly licensed handwriting recogniser, small enough to bundle in the server, could read labels offline? Not yet looked into (2026-12-04).
+- **Our own shape model.** How many drawings are enough, what size of model, and how to run it in the server without a heavy runtime (our own inference code, or a small library)? Decide once drawings are being collected (2026-12-04).
