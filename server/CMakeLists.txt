@@ -45,6 +45,7 @@ add_library(inkcast_core STATIC
   src/image/codec.cpp
   src/image/components.cpp
   src/ink/ink_extractor.cpp
+  src/ink/region_diff.cpp
   src/protocol/board_json.cpp
   src/protocol/json_reader.cpp
   src/protocol/messages_json.cpp
@@ -74,6 +75,7 @@ add_executable(inkcast_tests
   tests/main.cpp
   tests/http_server_test.cpp
   tests/ink_extractor_test.cpp
+  tests/region_diff_test.cpp
   tests/protocol_examples_test.cpp)
 target_link_libraries(inkcast_tests PRIVATE inkcast_core doctest::doctest)
 target_compile_definitions(inkcast_tests PRIVATE
