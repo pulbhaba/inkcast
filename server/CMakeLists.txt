@@ -40,6 +40,7 @@ add_custom_command(
 
 # Everything but main(), so the tests link the same code.
 add_library(inkcast_core STATIC
+  src/cli/command.cpp
   src/http/http_server.cpp
   src/http/router.cpp
   src/image/codec.cpp
@@ -74,6 +75,7 @@ inkcast_warnings(make-fixtures)
 enable_testing()
 add_executable(inkcast_tests
   tests/main.cpp
+  tests/command_test.cpp
   tests/http_server_test.cpp
   tests/ink_extractor_test.cpp
   tests/marked_image_test.cpp
