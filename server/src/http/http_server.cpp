@@ -43,7 +43,10 @@ asio::awaitable<void> serve(beast::tcp_stream stream) {
 
 asio::awaitable<void> accept_loop(tcp::acceptor& acceptor) {
   for (;;) {
-    auto [accept_error, socket] = co_await acceptor.async_accept(use_tuple);
+    // Accepting into our own socket, not one returned in the result tuple: GCC 15 at -O3 reports that
+    // tuple's socket as maybe-uninitialized in the coroutine frame.
+    tcp::socket socket(acceptor.get_executor());
+    const auto [accept_error] = co_await acceptor.async_accept(socket, use_tuple);
     if (accept_error == asio::error::operation_aborted) {
       co_return;
     }
