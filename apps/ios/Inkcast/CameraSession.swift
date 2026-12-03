@@ -111,10 +111,16 @@ final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// The largest 4:3 format up to 3264 px wide: big enough that a page filling most of the frame flattens to about
     /// 1600 px, small enough to turn into an image every tick.
     private static func fourByThree(_ formats: [AVCaptureDevice.Format]) -> AVCaptureDevice.Format? {
-        formats
-            .map { ($0, CMVideoFormatDescriptionGetDimensions($0.formatDescription)) }
-            .filter { _, size in size.width * 3 == size.height * 4 && size.width <= 3264 }
-            .max { $0.1.width < $1.1.width }?
-            .0
+        var best: AVCaptureDevice.Format?
+        var bestWidth: Int32 = 0
+        for format in formats {
+            let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+            let fourByThree = size.width * 3 == size.height * 4
+            if fourByThree, size.width <= 3264, size.width > bestWidth {
+                best = format
+                bestWidth = size.width
+            }
+        }
+        return best
     }
 }
