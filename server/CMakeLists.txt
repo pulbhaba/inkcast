@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(boost_beast CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(doctest CONFIG REQUIRED)
+find_package(Stb REQUIRED)
 
 # High warnings, as errors, on our own targets only. Dependencies come in as imported targets,
 # whose headers CMake marks as system headers, so their warnings don't stop the build.
@@ -41,11 +42,13 @@ add_custom_command(
 add_library(inkcast_core STATIC
   src/http/http_server.cpp
   src/http/router.cpp
+  src/image/codec.cpp
   src/protocol/board_json.cpp
   src/protocol/json_reader.cpp
   src/protocol/messages_json.cpp
   "${web_assets_cpp}")
 target_include_directories(inkcast_core PUBLIC src)
+target_include_directories(inkcast_core SYSTEM PRIVATE "${Stb_INCLUDE_DIR}")
 target_compile_definitions(inkcast_core PUBLIC
   INKCAST_VERSION="${PROJECT_VERSION}"
   $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0A00 WIN32_LEAN_AND_MEAN NOMINMAX>)
@@ -58,6 +61,11 @@ inkcast_warnings(inkcast_core)
 add_executable(inkcast src/main.cpp)
 target_link_libraries(inkcast PRIVATE inkcast_core)
 inkcast_warnings(inkcast)
+
+# Renders the page fixtures in ../fixtures: `make-fixtures <output dir>`.
+add_executable(make-fixtures tools/make_fixtures.cpp)
+target_link_libraries(make-fixtures PRIVATE inkcast_core)
+inkcast_warnings(make-fixtures)
 
 enable_testing()
 add_executable(inkcast_tests
