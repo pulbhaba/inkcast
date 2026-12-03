@@ -26,7 +26,10 @@ final class FrameUploader: NSObject, URLSessionWebSocketDelegate {
         let delegateQueue = OperationQueue()
         delegateQueue.underlyingQueue = queue
         delegateQueue.maxConcurrentOperationCount = 1
-        return URLSession(configuration: .default, delegate: self, delegateQueue: delegateQueue)
+        let configuration = URLSessionConfiguration.default
+        // The server sends nothing on /phone, so the default 60 s wait for data would close a healthy socket.
+        configuration.timeoutIntervalForRequest = 24 * 60 * 60
+        return URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
     }()
 
     // Only touched on `queue`.
