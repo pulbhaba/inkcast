@@ -1,0 +1,24 @@
+# Build output
+build/
+out/
+web/dist/
+vcpkg_installed/
+
+# Dependencies
+node_modules/
+
+# Local files
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+.DS_Store
+.idea/
+.vscode/
+.cache/
+CMakeUserPresets.json
+
+# Xcode
+xcuserdata/
+DerivedData/
