@@ -35,7 +35,7 @@ interpret::InterpretInput sample_input() {
   board.objects.push_back(protocol::ShapeObject{.id = {"obj-2"}, .kind = protocol::ShapeKind::ellipse,
                                                 .box = {10, 20, 100, 50}, .text = "DB", .region_ids = {{"1"}}});
   return {.marked_jpeg = {0xFF, 0xD8, 0xFF, 0xE0}, .regions = {{.number = 4, .box = {120, 80, 300, 140}, .pixel_count = 900}},
-          .board = board};
+          .new_ink = {}, .board = board};
 }
 
 /** The schema's alternative whose `type` is `tag`. */

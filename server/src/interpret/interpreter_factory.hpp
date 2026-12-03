@@ -17,10 +17,13 @@ struct InterpreterOptions {
   std::string model = default_model;
 };
 
-/** Claude when there is an API key; otherwise the NullInterpreter, which shows every region as drawn. */
+/**
+ * Claude when there is an API key; otherwise the LocalInterpreter, which reads simple shapes, lines
+ * and arrows itself and shows the rest as drawn.
+ */
 std::unique_ptr<VisionInterpreter> make_interpreter(const InterpreterOptions& options);
 
-/** The warning browsers get when there is no model to ask, so they know why ink shows as drawn. */
+/** The warning browsers get when there is no model to ask, so they know why text and other ink show as drawn. */
 std::optional<std::string> interpreter_warning(const InterpreterOptions& options);
 
 }  // namespace inkcast::interpret

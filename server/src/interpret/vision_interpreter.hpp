@@ -10,13 +10,19 @@
 
 namespace inkcast::interpret {
 
-/** What the model is shown about one frame's new ink. */
+/** What an interpreter is shown about one frame's new ink. */
 struct InterpretInput {
   /** The page with a numbered box around each new region, as `ink::MarkedImage` renders it (JPEG). */
   image::Bytes marked_jpeg;
   /** The new regions, numbered as in the marked image, in the page's own pixels. */
   std::vector<ink::Region> regions;
-  /** The board before this frame, so the model can refer to objects already on it. */
+  /**
+   * The page's new ink, as `ink::NewRegions` has it: a region's box cut from it holds only that
+   * region's new ink. Empty when the caller has no mask; an interpreter that reads the ink itself
+   * then shows every region as drawn.
+   */
+  image::Mask new_ink;
+  /** The board before this frame, so the interpreter can refer to objects already on it. */
   protocol::Board board;
 };
 
@@ -27,8 +33,9 @@ class InterpretError : public std::runtime_error {
 };
 
 /**
- * Says what the new ink is, in terms of region numbers and existing object ids only. Blocking: the
- * session calls it off the network thread, one call per session at a time.
+ * Says what the new ink is, in terms of region numbers and existing object ids only. A model reads
+ * the marked image; a local recogniser reads the new ink mask instead. Blocking: the session calls
+ * it off the network thread, one call per session at a time.
  */
 class VisionInterpreter {
  public:

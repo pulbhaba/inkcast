@@ -27,7 +27,8 @@ constexpr std::string_view usage =
     "       inkcast debug [--out <dir>] <photo.jpg>...                   run photos through the ink pipeline\n"
     "       inkcast replay [--out <dir>] [--model <id>] <photo.jpg>...   run photos through the whole pipeline\n"
     "                                                                    and print the board\n"
-    "The model (default claude-haiku-5-5) is asked when ANTHROPIC_API_KEY is set.\n";
+    "The model (default claude-haiku-5-5) is asked when ANTHROPIC_API_KEY is set. Without it, simple\n"
+    "shapes, lines and arrows are recognised locally, and text and other ink are shown as drawn.\n";
 
 /** An environment variable's value, or empty. MSVC deprecates getenv, so Windows uses _dupenv_s. */
 std::string environment(const char* name) {

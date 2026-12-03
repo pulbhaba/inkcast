@@ -54,6 +54,7 @@ add_library(inkcast_core STATIC
   src/ink/region_diff.cpp
   src/interpret/claude_interpreter.cpp
   src/interpret/interpreter_factory.cpp
+  src/interpret/local_interpreter.cpp
   src/interpret/null_interpreter.cpp
   src/interpret/root_certificates.cpp
   src/protocol/board_json.cpp
@@ -68,7 +69,7 @@ target_include_directories(inkcast_core SYSTEM PRIVATE "${Stb_INCLUDE_DIR}")
 target_compile_definitions(inkcast_core PUBLIC
   INKCAST_VERSION="${PROJECT_VERSION}"
   $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0A00 WIN32_LEAN_AND_MEAN NOMINMAX>)
-target_link_libraries(inkcast_core PUBLIC Boost::beast nlohmann_json::nlohmann_json OpenSSL::SSL OpenSSL::Crypto)
+target_link_libraries(inkcast_core PUBLIC inkcast_sketch Boost::beast nlohmann_json::nlohmann_json OpenSSL::SSL OpenSSL::Crypto)
 if(WIN32)
   # crypt32 reads the Windows root certificate store for TLS.
   target_link_libraries(inkcast_core PUBLIC ws2_32 mswsock crypt32)
@@ -103,6 +104,7 @@ add_executable(inkcast_tests
   tests/ink_extractor_test.cpp
   tests/interpreter_factory_test.cpp
   tests/latest_frame_slot_test.cpp
+  tests/local_interpreter_test.cpp
   tests/marked_image_test.cpp
   tests/region_diff_test.cpp
   tests/session_test.cpp

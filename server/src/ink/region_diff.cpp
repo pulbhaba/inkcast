@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <utility>
 
 #include "image/components.hpp"
 
@@ -124,7 +125,7 @@ RegionChange RegionDiff::new_regions(const InkMask& previous, const InkMask& cur
   for (const auto& region : known) {
     next = std::max(next, region.number + 1);
   }
-  NewRegions result{{}, total};
+  NewRegions result{.regions = {}, .new_ink_pixels = total, .new_ink = std::move(fresh)};
   for (const auto& group : groups) {
     result.regions.push_back({next++, group.box, group.pixel_count});
   }

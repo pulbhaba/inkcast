@@ -20,6 +20,11 @@ struct Region {
 struct NewRegions {
   std::vector<Region> regions;
   int new_ink_pixels = 0;
+  /**
+   * The new ink over the whole page: the page's ink less anything within the jitter of old ink. A
+   * region's box cut from it holds that region's own new ink, without old ink it touches.
+   */
+  image::Mask new_ink;
 };
 
 /** Too little new ink to bother with: the frame stops here. */

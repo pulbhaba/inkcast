@@ -30,7 +30,7 @@ FrameResult FramePipeline::run(std::span<const std::uint8_t> jpeg, const PageMem
   const ink::InkMask blank = memory.accepted ? ink::InkMask{} : ink::without_ink(mask);
   const ink::InkMask& previous = memory.accepted ? *memory.accepted : blank;
   auto change = diff.new_regions(previous, mask, memory.known);
-  const auto* found = std::get_if<ink::NewRegions>(&change);
+  auto* found = std::get_if<ink::NewRegions>(&change);
   if (found == nullptr) {
     // With no new ink only the paper is taken on, so slow lighting drift doesn't build up into a
     // "lighting changed" skip; a disturbed page changes nothing.
@@ -49,7 +49,8 @@ FrameResult FramePipeline::run(std::span<const std::uint8_t> jpeg, const PageMem
   const auto asked = Clock::now();
   std::vector<protocol::AiAction> actions;
   try {
-    actions = interpreter.interpret({.marked_jpeg = marked, .regions = found->regions, .board = board});
+    actions = interpreter.interpret(
+        {.marked_jpeg = marked, .regions = found->regions, .new_ink = std::move(found->new_ink), .board = board});
   } catch (const std::exception& error) {
     // InterpretError by contract; anything else from an interpreter is treated the same, as no answer.
     return {.outcome = InterpretFailed{error.what()}, .memory = std::nullopt, .image_processing_ms = image_processing_ms,
