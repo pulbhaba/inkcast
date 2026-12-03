@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -13,6 +14,9 @@ object PageImages {
     const val PAGE_LONG_SIDE = 1600
 
     private const val THUMB_LONG_SIDE = 160
+
+    /** Keeps a 1600 px page of handwriting well under the server's 1 MiB message limit. */
+    private const val JPEG_QUALITY = 70
 
     fun upright(frame: Bitmap, rotationDegrees: Int): Bitmap {
         if (rotationDegrees == 0) {
@@ -36,6 +40,13 @@ object PageImages {
         val page = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
         Canvas(page).drawBitmap(image, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
         return page
+    }
+
+    /** The page as a JPEG, encoded once for both the server and Pictures/Inkcast. */
+    fun jpeg(page: Bitmap): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        page.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, bytes)
+        return bytes.toByteArray()
     }
 
     fun thumb(page: Bitmap): Thumb {

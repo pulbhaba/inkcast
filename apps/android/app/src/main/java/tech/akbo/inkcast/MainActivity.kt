@@ -35,10 +35,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import java.util.ArrayList
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 
 class MainActivity : ComponentActivity() {
     private lateinit var hands: HandDetector
     private lateinit var camera: CameraSession
+    private lateinit var uploader: FrameUploader
     private lateinit var controller: CaptureController
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,7 +49,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         hands = HandDetector(this)
         camera = CameraSession(this, this)
-        controller = CaptureController(hands) { session -> FrameStore(contentResolver, session) }
+        // Pings find a connection that died with the Wi-Fi long before TCP would.
+        uploader = FrameUploader(OkHttpClient.Builder().pingInterval(10, TimeUnit.SECONDS).build())
+        controller = CaptureController(hands, uploader) { session -> FrameStore(contentResolver, session) }
+        val settings = getSharedPreferences(SETTINGS, MODE_PRIVATE)
         val previewView = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FIT_CENTER
             // The phone sits on a mount over the desk for the whole session.
@@ -58,17 +64,28 @@ class MainActivity : ComponentActivity() {
                     CameraPermission {
                         LaunchedEffect(Unit) { bindCamera(previewView) }
                         val state by controller.state.collectAsState()
+                        val upload by uploader.state.collectAsState()
+                        var server by remember { mutableStateOf(settings.getString(SERVER, null).orEmpty()) }
                         CaptureScreen(
                             state = state,
+                            upload = upload,
+                            server = server,
                             previewView = previewView,
+                            onServerChange = {
+                                server = it
+                                settings.edit().putString(SERVER, it).apply()
+                            },
                             onMoveCorner = controller::moveCorner,
                             onInterval = controller::setInterval,
                             onStart = {
                                 camera.lock()
                                 controller.start()
+                                // Without a server address the app only saves, as it did before it could send.
+                                ServerAddress.parse(server)?.let(uploader::connect)
                             },
                             onPause = {
                                 controller.pause()
+                                uploader.disconnect()
                                 camera.unlock()
                             },
                             onShare = ::shareFrames,
@@ -81,6 +98,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        uploader.close()
         camera.close()
         hands.close()
         super.onDestroy()
@@ -109,6 +127,13 @@ class MainActivity : ComponentActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, "Share frames"))
+    }
+
+    private companion object {
+        const val SETTINGS = "inkcast"
+
+        /** The server address as typed, kept between launches. */
+        const val SERVER = "server"
     }
 }
 

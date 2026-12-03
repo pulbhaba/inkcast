@@ -18,15 +18,18 @@ data class CaptureState(
     val imageAspect: Float = 3f / 4f,
     val session: String? = null,
     val framesSaved: Int = 0,
+    val framesSent: Int = 0,
     val status: String = "Drag the corners onto the page, then start.",
 )
 
 /**
  * Runs one tick every `intervalSeconds` while capturing: flattens the page, checks it with the `StabilityGate` and
- * saves the pages it lets through. Ticks run on the camera's analysis thread; the state is read on the main thread.
+ * sends the pages it lets through to the server, saving them too. Ticks run on the camera's analysis thread; the
+ * state is read on the main thread.
  */
 class CaptureController(
     private val hands: HandDetector,
+    private val uploader: FrameUploader,
     private val openStore: (session: String) -> FrameStore,
 ) {
     private val gate = StabilityGate()
@@ -38,6 +41,9 @@ class CaptureController(
     @Volatile private var previous: Thumb? = null
     @Volatile private var lastSaved: Thumb? = null
     @Volatile private var nextTickAt = 0L
+
+    /** Pages the gate has let through this session, which numbers each frame message. */
+    @Volatile private var pages = 0
 
     val frames: List<Uri> get() = store?.frames.orEmpty()
 
@@ -63,8 +69,14 @@ class CaptureController(
         store = null
         previous = null
         lastSaved = null
+        pages = 0
         mutableState.update {
-            it.copy(session = null, framesSaved = 0, status = "Drag the corners onto the page, then start.")
+            it.copy(
+                session = null,
+                framesSaved = 0,
+                framesSent = 0,
+                status = "Drag the corners onto the page, then start.",
+            )
         }
     }
 
@@ -80,6 +92,7 @@ class CaptureController(
             return
         }
         nextTickAt = nowMillis + current.intervalSeconds * 1000L
+        val capturedAt = System.currentTimeMillis()
         val image = upright()
         val page = PageImages.flatten(image, current.quad)
             ?: return setStatus("The corners don't outline a page; pause and move them.")
@@ -90,19 +103,34 @@ class CaptureController(
             GateResult.HAND_OVER_PAGE -> setStatus("Hand over the page.")
             GateResult.PAGE_CHANGING -> setStatus("Page changing.")
             GateResult.UNCHANGED -> setStatus("No new ink.")
-            GateResult.SEND -> save(store, page, thumb)
+            GateResult.SEND -> deliver(store, page, thumb, capturedAt)
         }
     }
 
-    private fun save(store: FrameStore, page: Bitmap, thumb: Thumb) {
-        try {
-            store.save(page)
+    /** Sends the page when connected, dropping it otherwise, and saves it either way. */
+    private fun deliver(store: FrameStore, page: Bitmap, thumb: Thumb, capturedAt: Long) {
+        val jpeg = PageImages.jpeg(page)
+        val seq = ++pages
+        val sent = uploader.send(seq, capturedAt, jpeg)
+        val saveError = try {
+            store.save(jpeg)
+            null
         } catch (error: IOException) {
-            return setStatus("Couldn't save the frame: ${error.message}")
+            error.message ?: "unknown error"
+        }
+        if (!sent && saveError != null) {
+            return setStatus("Couldn't save the frame: $saveError")
         }
         lastSaved = thumb
         val saved = store.frames.size
-        mutableState.update { it.copy(framesSaved = saved, status = "Saved frame $saved.") }
+        val status = when {
+            saveError != null -> "Sent frame $seq; couldn't save it: $saveError"
+            sent -> "Sent frame $seq."
+            else -> "Saved frame $saved."
+        }
+        mutableState.update {
+            it.copy(framesSaved = saved, framesSent = it.framesSent + if (sent) 1 else 0, status = status)
+        }
     }
 
     private fun setStatus(status: String) = mutableState.update { it.copy(status = status) }

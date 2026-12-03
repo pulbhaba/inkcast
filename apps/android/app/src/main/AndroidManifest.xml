@@ -3,14 +3,17 @@
 
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Cleartext for the plain ws:// link to the server on the LAN; milestone 5 brings pairing and TLS. -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Inkcast"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="true">
         <!-- Portrait only: the page is portrait and the corners are set in the upright image. -->
         <activity
             android:name=".MainActivity"
