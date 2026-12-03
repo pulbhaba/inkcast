@@ -94,12 +94,17 @@ jobs:
           echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
           "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/5.0.2
           "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.Util.wixext/5.0.2
+      # msvc-dev-cmd exports Visual Studio's own vcpkg as VCPKG_ROOT, which outranks the job's env,
+      # so this step sets ours again, for itself and for the steps after it.
       - name: Install vcpkg
         shell: bash
+        env:
+          VCPKG_ROOT: ${{ github.workspace }}/vcpkg
         run: |
           git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$GITHUB_ENV"
       # vcpkg's built packages, cached by triplet and manifest, so most runs skip the dependency build.
       - uses: actions/cache@v4
         with:
