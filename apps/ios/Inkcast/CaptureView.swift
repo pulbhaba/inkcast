@@ -18,10 +18,11 @@ struct CaptureView: View {
                 Text("Session \(state.session ?? "not started") · \(state.frames.count) frame(s) in Files › Inkcast")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Text(Self.describe(state.connection, sent: state.framesSent))
+                Text(Self.describe(state.connection, sent: state.framesSent, hasServer: !state.server.allSatisfy(\.isWhitespace)))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                TextField("Server, such as 192.168.0.97:8686", text: Binding(get: { state.server }, set: controller.setServer))
+                // A sample address as the placeholder read as one already typed in, so the placeholder only names the field.
+                TextField("Server address (empty: only save frames)", text: Binding(get: { state.server }, set: controller.setServer))
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -53,9 +54,9 @@ struct CaptureView: View {
         .onAppear(perform: controller.startCamera)
     }
 
-    private static func describe(_ connection: Connection, sent: Int) -> String {
+    private static func describe(_ connection: Connection, sent: Int, hasServer: Bool) -> String {
         let link = switch connection {
-        case .off: "Not connected"
+        case .off: hasServer ? "Not connected" : "No server address, so frames are only saved"
         case let .connecting(server): "Connecting to \(server)…"
         case let .connected(server): "Connected to \(server)"
         case let .unreachable(server): "Can't reach the server at \(server)"
