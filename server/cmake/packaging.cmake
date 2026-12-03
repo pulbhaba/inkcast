@@ -24,6 +24,9 @@ else()
   set(CPACK_GENERATOR DEB RPM TGZ)
 endif()
 string(TOLOWER "${inkcast_arch}" inkcast_arch)
+# The same names as the presets use: arm64 and x64.
+string(REGEX REPLACE "^(aarch64|arm64)$" "arm64" inkcast_arch "${inkcast_arch}")
+string(REGEX REPLACE "^(x86_64|amd64)$" "x64" inkcast_arch "${inkcast_arch}")
 
 set(CPACK_PACKAGE_NAME inkcast)
 set(CPACK_PACKAGE_VENDOR Inkcast)

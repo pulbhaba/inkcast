@@ -20,6 +20,13 @@
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
     },
     {
+      "name": "linux-arm64",
+      "displayName": "Linux arm64",
+      "inherits": "base",
+      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "arm64-linux" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
       "name": "macos",
       "displayName": "macOS arm64",
       "inherits": "base",
@@ -48,12 +55,14 @@
   ],
   "buildPresets": [
     { "name": "linux", "configurePreset": "linux" },
+    { "name": "linux-arm64", "configurePreset": "linux-arm64" },
     { "name": "macos", "configurePreset": "macos" },
     { "name": "macos-x64", "configurePreset": "macos-x64" },
     { "name": "windows", "configurePreset": "windows" }
   ],
   "testPresets": [
     { "name": "linux", "configurePreset": "linux", "output": { "outputOnFailure": true } },
+    { "name": "linux-arm64", "configurePreset": "linux-arm64", "output": { "outputOnFailure": true } },
     { "name": "macos", "configurePreset": "macos", "output": { "outputOnFailure": true } },
     { "name": "macos-x64", "configurePreset": "macos-x64", "output": { "outputOnFailure": true } },
     { "name": "windows", "configurePreset": "windows", "output": { "outputOnFailure": true } }
