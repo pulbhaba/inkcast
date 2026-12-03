@@ -57,6 +57,7 @@ add_library(inkcast_core STATIC
   src/protocol/json_reader.cpp
   src/protocol/messages_json.cpp
   src/session/frame_pipeline.cpp
+  src/session/session_hub.cpp
   "${web_assets_cpp}")
 target_include_directories(inkcast_core PUBLIC src)
 target_include_directories(inkcast_core SYSTEM PRIVATE "${Stb_INCLUDE_DIR}")
