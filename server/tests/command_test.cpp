@@ -29,14 +29,21 @@ TEST_CASE("the server listens on localhost:8686 unless --host and --port say oth
   CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "--host", "not-an-ip"})));
 }
 
-TEST_CASE("--model picks the Claude model, for the server and for replay") {
-  CHECK(std::get<RunOptions>(parse(std::array{"inkcast"})).model == "claude-haiku-5-5");
-  CHECK(std::get<RunOptions>(parse(std::array{"inkcast", "--model", "claude-sonnet-5-5"})).model == "claude-sonnet-5-5");
+TEST_CASE("--provider, --model and --base-url choose the model, for the server and for replay") {
+  CHECK(std::get<RunOptions>(parse(std::array{"inkcast"})).model.provider.empty());
+  const auto run = std::get<RunOptions>(
+      parse(std::array{"inkcast", "--provider", "ollama", "--model", "qwen2.5vl", "--base-url", "http://gpu-box:11434/v1"}));
+  CHECK(run.model.provider == "ollama");
+  CHECK(run.model.model == "qwen2.5vl");
+  CHECK(run.model.base_url == "http://gpu-box:11434/v1");
+  CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "--provider"})));
 
-  const auto replay = std::get<inkcast::replay::ReplayOptions>(
-      parse(std::array{"inkcast", "replay", "--out", "marked", "--model", "claude-opus-5-5", "a.jpg", "b.jpg"}));
+  const auto replay = std::get<inkcast::replay::ReplayOptions>(parse(
+      std::array{"inkcast", "replay", "--out", "marked", "--provider", "openai", "--model", "gpt-test", "a.jpg", "b.jpg"}));
   CHECK(replay.photos.size() == 2);
   CHECK(replay.out_dir == std::filesystem::path("marked"));
-  CHECK(replay.model == "claude-opus-5-5");
+  CHECK(replay.model.provider == "openai");
+  CHECK(replay.model.model == "gpt-test");
   CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "replay"})));
+  CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "replay", "a.jpg", "--model"})));
 }

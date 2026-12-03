@@ -49,7 +49,8 @@ ENV HOME=/data
 VOLUME /data
 USER inkcast
 EXPOSE 8686
-# ANTHROPIC_API_KEY comes from the environment at run time; it is never baked into the image.
+# The model provider and its API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, INKCAST_PROVIDER...) come from the
+# environment at run time; they are never baked into the image.
 # No curl in the image: bash's /dev/tcp asks /health.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8686 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\"' <&3"]

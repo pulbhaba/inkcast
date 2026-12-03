@@ -52,10 +52,14 @@ add_library(inkcast_core STATIC
   src/ink/ink_extractor.cpp
   src/ink/marked_image.cpp
   src/ink/region_diff.cpp
-  src/interpret/claude_interpreter.cpp
-  src/interpret/interpreter_factory.cpp
+  src/interpret/anthropic_api.cpp
+  src/interpret/answer.cpp
+  src/interpret/http_client.cpp
   src/interpret/local_interpreter.cpp
+  src/interpret/model_interpreter.cpp
   src/interpret/null_interpreter.cpp
+  src/interpret/openai_chat_api.cpp
+  src/interpret/providers.cpp
   src/interpret/root_certificates.cpp
   src/protocol/board_json.cpp
   src/protocol/frame_message.cpp
@@ -95,17 +99,20 @@ enable_testing()
 add_executable(inkcast_tests
   tests/main.cpp
   tests/action_planner_test.cpp
+  tests/anthropic_api_test.cpp
   tests/board_store_test.cpp
-  tests/claude_interpreter_test.cpp
   tests/command_test.cpp
   tests/frame_message_test.cpp
   tests/frame_pipeline_test.cpp
+  tests/http_client_test.cpp
   tests/http_server_test.cpp
   tests/ink_extractor_test.cpp
-  tests/interpreter_factory_test.cpp
   tests/latest_frame_slot_test.cpp
   tests/local_interpreter_test.cpp
   tests/marked_image_test.cpp
+  tests/model_interpreter_test.cpp
+  tests/openai_chat_api_test.cpp
+  tests/providers_test.cpp
   tests/region_diff_test.cpp
   tests/session_test.cpp
   tests/protocol_examples_test.cpp)

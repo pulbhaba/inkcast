@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 #include <boost/asio/io_context.hpp>
@@ -12,7 +13,7 @@
 #include "cli/command.hpp"
 #include "debug/debug_command.hpp"
 #include "http/http_server.hpp"
-#include "interpret/interpreter_factory.hpp"
+#include "interpret/providers.hpp"
 #include "replay/replay_command.hpp"
 #include "session/session_hub.hpp"
 #include "util/overloaded.hpp"
@@ -23,39 +24,48 @@ using namespace inkcast::cli;
 namespace interpret = inkcast::interpret;
 
 constexpr std::string_view usage =
-    "Usage: inkcast [--host <ip>] [--port <number>] [--model <id>]       run the server (default 127.0.0.1:8686)\n"
-    "       inkcast debug [--out <dir>] <photo.jpg>...                   run photos through the ink pipeline\n"
-    "       inkcast replay [--out <dir>] [--model <id>] <photo.jpg>...   run photos through the whole pipeline\n"
-    "                                                                    and print the board\n"
-    "The model (default claude-haiku-5-5) is asked when ANTHROPIC_API_KEY is set. Without it, simple\n"
-    "shapes, lines and arrows are recognised locally, and text and other ink are shown as drawn.\n";
+    "Usage: inkcast [--host <ip>] [--port <number>] [<model options>]       run the server (default 127.0.0.1:8686)\n"
+    "       inkcast debug [--out <dir>] <photo.jpg>...                      run photos through the ink pipeline\n"
+    "       inkcast replay [--out <dir>] [<model options>] <photo.jpg>...   run photos through the whole pipeline\n"
+    "                                                                       and print the board\n"
+    "\n"
+    "Model options (or the INKCAST_PROVIDER, INKCAST_MODEL and INKCAST_BASE_URL environment variables):\n"
+    "  --provider <name>   anthropic   Claude; ANTHROPIC_API_KEY; model defaults to claude-haiku-5-5\n"
+    "                      openai      OpenAI; OPENAI_API_KEY\n"
+    "                      gemini      Google Gemini; GEMINI_API_KEY\n"
+    "                      openrouter  OpenRouter; OPENROUTER_API_KEY\n"
+    "                      ollama      a local Ollama server, no key\n"
+    "                      openai-compatible   any server with OpenAI's Chat Completions API; needs\n"
+    "                                  --base-url, and INKCAST_API_KEY if it wants a key\n"
+    "                      local       no model: simple shapes, lines and arrows are read here\n"
+    "  --model <id>        the model to ask; it must read images (needed for all but anthropic)\n"
+    "  --base-url <url>    another address for the provider's API, such as http://gpu-box:11434/v1\n"
+    "INKCAST_API_KEY, if set, is used in place of the provider's own key variable. With no provider,\n"
+    "Claude is asked when ANTHROPIC_API_KEY is set; otherwise shapes are read locally, and text and\n"
+    "other ink are shown as drawn.\n";
 
 /** An environment variable's value, or empty. MSVC deprecates getenv, so Windows uses _dupenv_s. */
-std::string environment(const char* name) {
+std::string environment(std::string_view variable) {
+  const std::string name(variable);
 #ifdef _MSC_VER
   char* value = nullptr;
   std::size_t size = 0;
-  if (_dupenv_s(&value, &size, name) != 0 || value == nullptr) {
+  if (_dupenv_s(&value, &size, name.c_str()) != 0 || value == nullptr) {
     return {};
   }
   std::string result(value);
   std::free(value);
   return result;
 #else
-  const char* value = std::getenv(name);
+  const char* value = std::getenv(name.c_str());
   return value != nullptr ? value : "";
 #endif
 }
 
-interpret::InterpreterOptions interpreter_options(const std::string& model) {
-  return {.api_key = environment("ANTHROPIC_API_KEY"), .model = model};
-}
-
 int run(const RunOptions& options) {
-  const auto interpreter = interpreter_options(options.model);
+  auto model = interpret::make_interpreter(options.model, environment);
   boost::asio::io_context io;
-  inkcast::session::SessionHub hub(io.get_executor(), interpret::make_interpreter(interpreter),
-                                   interpret::interpreter_warning(interpreter));
+  inkcast::session::SessionHub hub(io.get_executor(), std::move(model.interpreter), model.warning);
   inkcast::http::HttpServer server(io, {options.host, options.port}, hub);
   server.start();
   boost::asio::signal_set signals(io, SIGINT, SIGTERM);
@@ -63,20 +73,15 @@ int run(const RunOptions& options) {
   const bool local = options.host.is_loopback() || options.host.is_unspecified();
   std::cout << "Inkcast " INKCAST_VERSION " is running at http://" << (local ? "localhost" : options.host.to_string()) << ":"
             << server.port() << "/" << std::endl;
-  if (const auto warning = interpret::interpreter_warning(interpreter)) {
-    std::cout << *warning << std::endl;
-  }
+  std::cout << model.description << std::endl;
   io.run();
   return 0;
 }
 
 int replay(const inkcast::replay::ReplayOptions& options) {
-  const auto interpreter_settings = interpreter_options(options.model);
-  if (const auto warning = interpret::interpreter_warning(interpreter_settings)) {
-    std::cerr << *warning << "\n";
-  }
-  const auto interpreter = interpret::make_interpreter(interpreter_settings);
-  return inkcast::replay::run_replay(options, *interpreter);
+  const auto model = interpret::make_interpreter(options.model, environment);
+  std::cerr << model.description << "\n";
+  return inkcast::replay::run_replay(options, *model.interpreter);
 }
 
 }  // namespace

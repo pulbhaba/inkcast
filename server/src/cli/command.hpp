@@ -9,7 +9,7 @@
 #include <boost/asio/ip/address.hpp>
 
 #include "debug/debug_command.hpp"
-#include "interpret/interpreter_factory.hpp"
+#include "interpret/providers.hpp"
 #include "replay/replay_command.hpp"
 
 namespace inkcast::cli {
@@ -20,8 +20,8 @@ struct RunOptions {
   /** Loopback by default, so only this machine can reach the server. */
   boost::asio::ip::address host = boost::asio::ip::make_address("127.0.0.1");
   std::uint16_t port = default_port;
-  /** The Claude model to ask when ANTHROPIC_API_KEY is set. */
-  std::string model = interpret::default_model;
+  /** `--provider`, `--model` and `--base-url`. */
+  interpret::ModelChoice model;
 };
 struct ShowUsage {};
 struct UsageError {

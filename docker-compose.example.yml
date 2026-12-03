@@ -1,4 +1,6 @@
 # Copy to docker-compose.yml, then: ANTHROPIC_API_KEY=... docker compose up -d
+# For another provider, set INKCAST_PROVIDER and INKCAST_MODEL below and pass its key instead,
+# such as OPENAI_API_KEY or GEMINI_API_KEY (see `inkcast --help`).
 #
 # On a home server in a Tailscale tailnet, keep the port on localhost and put
 # `tailscale serve` in front, which ends TLS with the machine's *.ts.net certificate:
@@ -10,7 +12,11 @@ services:
     # build: .                       # or build it from this checkout
     restart: unless-stopped
     environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # INKCAST_PROVIDER: openai     # anthropic, openai, gemini, openrouter, ollama, openai-compatible
+      # INKCAST_MODEL: <model id>    # needed for every provider but anthropic
+      # INKCAST_BASE_URL: http://host.docker.internal:11434/v1   # e.g. Ollama on the Docker host
+      # OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
       - "127.0.0.1:8686:8686"        # localhost only; tailscale serve publishes it to the tailnet
     volumes:

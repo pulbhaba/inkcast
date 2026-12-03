@@ -8,7 +8,8 @@
 #include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
-#include "interpret/claude_interpreter.hpp"
+#include "interpret/anthropic_api.hpp"
+#include "interpret/answer.hpp"
 #include "protocol/json.hpp"
 
 namespace {
@@ -38,10 +39,14 @@ interpret::InterpretInput sample_input() {
           .new_ink = {}, .board = board};
 }
 
+const interpret::AnthropicApi api{"sk-test", "claude-haiku-5-5"};
+
+Json request_body() { return Json::parse(api.request(sample_input()).body); }
+
 /** The schema's alternative whose `type` is `tag`. */
 Json schema_for(const Json& schema, const std::string& tag) {
   for (const auto& alternative : schema["properties"]["actions"]["items"]["anyOf"]) {
-    if (alternative["properties"]["type"]["const"].get_ref<const std::string&>() == tag) {
+    if (alternative["properties"]["type"]["enum"] == Json::array({tag})) {
       return alternative;
     }
   }
@@ -51,7 +56,7 @@ Json schema_for(const Json& schema, const std::string& tag) {
 
 std::string error_of(std::string_view body) {
   try {
-    (void)interpret::parse_claude_response(body);
+    (void)api.parse_response(body);
   } catch (const interpret::InterpretError& error) {
     return error.what();
   }
@@ -60,8 +65,14 @@ std::string error_of(std::string_view body) {
 
 }  // namespace
 
+TEST_CASE("the request goes to /v1/messages with the key and the API version") {
+  const auto request = api.request(sample_input());
+  CHECK(request.path == "/v1/messages");
+  CHECK(request.headers == interpret::Headers{{"x-api-key", "sk-test"}, {"anthropic-version", "2026-10-21"}});
+}
+
 TEST_CASE("the request carries the model, the image, the regions, the board and the schema") {
-  const auto body = Json::parse(interpret::claude_request_body(sample_input(), "claude-haiku-5-5"));
+  const auto body = request_body();
   CHECK(body["model"].get<std::string>() == "claude-haiku-5-5");
   CHECK(body["max_tokens"].get<int>() > 1000);
   CHECK(body["system"].get<std::string>().find("region number") != std::string::npos);
@@ -88,8 +99,20 @@ TEST_CASE("the request carries the model, the image, the regions, the board and 
   }
 }
 
+TEST_CASE("a region inside a shape on the board says so, so a label isn't taken for a new shape") {
+  auto input = sample_input();
+  input.regions.push_back({.number = 5, .box = {30, 30, 40, 20}, .pixel_count = 200});
+  input.board.objects.push_back(protocol::ShapeObject{.id = {"obj-9"}, .kind = protocol::ShapeKind::rectangle,
+                                                      .box = {0, 0, 500, 500}, .text = std::nullopt, .region_ids = {{"2"}}});
+  const auto text = interpret::describe_frame(input);
+  CHECK(text.find("region 4: 120, 80, 300, 140, inside existing rectangle obj-9 (which has no text yet)\n") !=
+        std::string::npos);
+  // The innermost shape is named: obj-2 (an ellipse at 10, 20, 100, 50) holds region 5 too.
+  CHECK(text.find("region 5: 30, 30, 40, 20, inside existing ellipse obj-2\n") != std::string::npos);
+}
+
 TEST_CASE("the schema has the protocol's fields for every action") {
-  const auto body = Json::parse(interpret::claude_request_body(sample_input(), "claude-haiku-5-5"));
+  const auto body = request_body();
   const auto& schema = body["output_config"]["format"]["schema"];
   CHECK_FALSE(schema["additionalProperties"].get<bool>());
   CHECK(schema["properties"]["actions"]["items"]["anyOf"].size() == std::variant_size_v<protocol::AiAction>);
@@ -123,7 +146,7 @@ TEST_CASE("the schema has the protocol's fields for every action") {
 }
 
 TEST_CASE("an answer's text block is parsed into actions, after the thinking block") {
-  const auto actions = interpret::parse_claude_response(recorded("answer.json"));
+  const auto actions = api.parse_response(recorded("answer.json"));
   REQUIRE(actions.size() == 3);
   const auto& shape = std::get<protocol::ShapeAction>(actions[0]);
   CHECK(shape.region_ids.at(0).value == "4");
@@ -143,21 +166,8 @@ TEST_CASE("a refusal, a cut-off answer and an answer off the protocol are errors
 }
 
 TEST_CASE("an error response names the status and the API's message") {
-  const auto message = interpret::claude_error_message(529, recorded("error.json"));
+  const auto message = api.error_message(529, recorded("error.json"));
   CHECK(message.find("529") != std::string::npos);
   CHECK(message.find("overloaded_error: Overloaded") != std::string::npos);
-  CHECK(interpret::claude_error_message(502, "<html>Bad gateway</html>").find("Bad gateway") != std::string::npos);
-}
-
-TEST_CASE("only rate limits, server errors and overloads are retried, after retry-after or a backoff") {
-  for (const int status : {429, 500, 529}) {
-    CHECK(interpret::is_retryable_status(status));
-  }
-  for (const int status : {400, 401, 403, 404, 413}) {
-    CHECK_FALSE(interpret::is_retryable_status(status));
-  }
-  CHECK(interpret::retry_delay("7", 0) == std::chrono::seconds(7));
-  CHECK(interpret::retry_delay("3600", 0) == std::chrono::seconds(60));
-  CHECK(interpret::retry_delay("", 0) == std::chrono::seconds(1));
-  CHECK(interpret::retry_delay("soon", 1) == std::chrono::seconds(2));
+  CHECK(api.error_message(502, "<html>Bad gateway</html>").find("Bad gateway") != std::string::npos);
 }

@@ -1,0 +1,18 @@
+{
+  "id": "chatcmpl-test",
+  "object": "chat.completion",
+  "created": 1796380000,
+  "model": "gpt-test",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"actions\":[{\"type\":\"shape\",\"regionIds\":[\"4\"],\"kind\":\"rectangle\",\"text\":\"API Gateway\"},{\"type\":\"connection\",\"regionIds\":[\"5\"],\"kind\":\"arrow\",\"from\":{\"type\":\"region\",\"regionId\":\"4\"},\"to\":{\"type\":\"object\",\"objectId\":\"obj-2\"}},{\"type\":\"uncertainInk\",\"regionIds\":[\"6\"]}]}",
+        "refusal": null
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {"prompt_tokens": 1200, "completion_tokens": 90, "total_tokens": 1290}
+}

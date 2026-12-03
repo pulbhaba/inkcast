@@ -6,6 +6,17 @@
 namespace inkcast::cli {
 namespace {
 
+/** The field a model flag sets, or null when `name` isn't one. */
+std::string* model_field(interpret::ModelChoice& choice, std::string_view name) {
+  if (name == "--provider") {
+    return &choice.provider;
+  }
+  if (name == "--model") {
+    return &choice.model;
+  }
+  return name == "--base-url" ? &choice.base_url : nullptr;
+}
+
 /** `args` are the arguments after `debug`. */
 Command parse_debug(std::span<char* const> args) {
   debug::DebugOptions options;
@@ -31,15 +42,16 @@ Command parse_replay(std::span<char* const> args) {
   replay::ReplayOptions options;
   for (std::size_t i = 0; i < args.size(); ++i) {
     const std::string_view arg = args[i];
-    if (arg == "--out" || arg == "--model") {
+    if (auto* field = model_field(options.model, arg)) {
       if (i + 1 == args.size()) {
-        return UsageError{arg == "--out" ? "--out needs a directory" : "--model needs a model id"};
+        return UsageError{"--provider, --model and --base-url each need a value"};
       }
-      if (arg == "--out") {
-        options.out_dir = args[++i];
-      } else {
-        options.model = args[++i];
+      *field = args[++i];
+    } else if (arg == "--out") {
+      if (i + 1 == args.size()) {
+        return UsageError{"--out needs a directory"};
       }
+      options.out_dir = args[++i];
     } else {
       options.photos.emplace_back(arg);
     }
@@ -50,10 +62,10 @@ Command parse_replay(std::span<char* const> args) {
   return options;
 }
 
-/** Sets one `--port`, `--host` or `--model` value; returns the error message, or an empty one. */
+/** Sets one `--port`, `--host` or model flag's value; returns the error message, or an empty one. */
 std::string_view set_option(RunOptions& options, std::string_view name, std::string_view value) {
-  if (name == "--model") {
-    options.model = value;
+  if (auto* field = model_field(options.model, name)) {
+    *field = value;
     return "";
   }
   if (name == "--port") {
@@ -80,7 +92,8 @@ Command parse_command(std::span<char* const> args) {
     if (arg == "--help" || arg == "-h") {
       return ShowUsage{};
     }
-    if ((arg != "--port" && arg != "--host" && arg != "--model") || i + 1 == args.size()) {
+    const bool known = arg == "--port" || arg == "--host" || model_field(options.model, arg) != nullptr;
+    if (!known || i + 1 == args.size()) {
       return UsageError{"unknown or incomplete option"};
     }
     const std::string_view message = set_option(options, arg, args[++i]);

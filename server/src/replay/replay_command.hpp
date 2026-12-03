@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "interpret/interpreter_factory.hpp"
+#include "interpret/providers.hpp"
 #include "interpret/vision_interpreter.hpp"
 
 namespace inkcast::replay {
@@ -14,7 +14,8 @@ struct ReplayOptions {
   std::vector<std::filesystem::path> photos;
   /** Where to write each asked-about frame's marked image; none by default. */
   std::optional<std::filesystem::path> out_dir;
-  std::string model = interpret::default_model;
+  /** `--provider`, `--model` and `--base-url`. */
+  interpret::ModelChoice model;
 };
 
 /**
