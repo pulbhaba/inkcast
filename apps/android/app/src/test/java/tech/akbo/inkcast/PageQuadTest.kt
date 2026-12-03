@@ -1,4 +1,4 @@
-package app.inkcast.capture
+package tech.akbo.inkcast
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

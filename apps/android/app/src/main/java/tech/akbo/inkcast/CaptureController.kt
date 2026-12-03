@@ -1,4 +1,4 @@
-package app.inkcast.capture
+package tech.akbo.inkcast
 
 import android.graphics.Bitmap
 import android.net.Uri

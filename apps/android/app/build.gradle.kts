@@ -7,14 +7,14 @@ plugins {
 }
 
 android {
-    namespace = "app.inkcast.capture"
+    namespace = "tech.akbo.inkcast"
     // Compose 1.13 needs a compileSdk of at least 37.1.
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "app.inkcast.capture"
+        applicationId = "tech.akbo.inkcast"
         // 29 for MediaStore's RELATIVE_PATH, which saves frames to Pictures/Inkcast without a storage permission.
         minSdk = 29
         targetSdk = 37

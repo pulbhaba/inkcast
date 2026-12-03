@@ -1,4 +1,4 @@
-package app.inkcast.capture
+package tech.akbo.inkcast
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures

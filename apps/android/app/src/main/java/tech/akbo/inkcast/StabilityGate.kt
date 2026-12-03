@@ -1,4 +1,4 @@
-package app.inkcast.capture
+package tech.akbo.inkcast
 
 /** What a tick does with its page. */
 enum class GateResult {
