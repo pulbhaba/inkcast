@@ -59,10 +59,12 @@ class CameraSession(private val context: Context, private val lifecycleOwner: Li
     @OptIn(ExperimentalCamera2Interop::class)
     fun lock() {
         val control = camera?.cameraControl ?: return
-        Camera2CameraControl.from(control).captureRequestOptions = CaptureRequestOptions.Builder()
-            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
-            .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
-            .build()
+        Camera2CameraControl.from(control).setCaptureRequestOptions(
+            CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+                .build(),
+        )
         val middle = SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
         control.startFocusAndMetering(
             FocusMeteringAction.Builder(middle, FocusMeteringAction.FLAG_AF).disableAutoCancel().build(),
