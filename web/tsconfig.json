@@ -20,6 +20,9 @@
     "isolatedModules": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
+    "paths": {
+      "@excalidraw/utils/*": ["./node_modules/@excalidraw/excalidraw/dist/types/utils/*"]
+    },
     "noEmit": true
   },
   "include": ["src", "vite.config.ts", "eslint.config.ts"]
