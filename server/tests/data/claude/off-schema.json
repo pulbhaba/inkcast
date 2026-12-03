@@ -1,0 +1,13 @@
+{
+  "id": "msg_01Os4Nm5Lk6Jh7Gf8Ed9Cb0A",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    { "type": "text", "text": "{\"actions\":[{\"type\":\"shape\",\"regionIds\":[\"4\"],\"kind\":\"hexagon\",\"text\":null}]}" }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": { "input_tokens": 1834, "output_tokens": 40 }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "msg_01Rf9q2kL7Lw1uE3vYbqZz7a",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [],
+  "stop_reason": "refusal",
+  "stop_sequence": null,
+  "stop_details": { "type": "refusal", "category": null, "explanation": "The request was declined by a safety classifier." },
+  "usage": { "input_tokens": 1834, "output_tokens": 0 }
+}

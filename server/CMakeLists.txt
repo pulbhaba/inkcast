@@ -52,8 +52,10 @@ add_library(inkcast_core STATIC
   src/ink/ink_extractor.cpp
   src/ink/marked_image.cpp
   src/ink/region_diff.cpp
+  src/interpret/claude_interpreter.cpp
   src/interpret/interpreter_factory.cpp
   src/interpret/null_interpreter.cpp
+  src/interpret/root_certificates.cpp
   src/protocol/board_json.cpp
   src/protocol/frame_message.cpp
   src/protocol/json_reader.cpp
@@ -93,6 +95,7 @@ add_executable(inkcast_tests
   tests/main.cpp
   tests/action_planner_test.cpp
   tests/board_store_test.cpp
+  tests/claude_interpreter_test.cpp
   tests/command_test.cpp
   tests/frame_message_test.cpp
   tests/frame_pipeline_test.cpp
@@ -107,7 +110,8 @@ add_executable(inkcast_tests
 target_link_libraries(inkcast_tests PRIVATE inkcast_core doctest::doctest)
 target_compile_definitions(inkcast_tests PRIVATE
   INKCAST_PROTOCOL_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../protocol/examples"
-  INKCAST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures")
+  INKCAST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../fixtures"
+  INKCAST_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 inkcast_warnings(inkcast_tests)
 include("${doctest_DIR}/doctest.cmake")
 doctest_discover_tests(inkcast_tests)

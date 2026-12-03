@@ -1,0 +1,14 @@
+{
+  "id": "msg_01Mx7Tk2pQ8vWnB4cD5eF6gH",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    { "type": "thinking", "thinking": "", "signature": "EqQBCkYIBhgCKkBkJ2W0" },
+    { "type": "text", "text": "{\"actions\":[{\"type\":\"text\",\"regionIds\":[\"4\"],\"text\":\"ca" }
+  ],
+  "stop_reason": "max_tokens",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": { "input_tokens": 1834, "output_tokens": 8000 }
+}

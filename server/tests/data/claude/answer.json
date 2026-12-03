@@ -1,0 +1,17 @@
+{
+  "id": "msg_01XFDUDYJgAACzvnptvVoYEL",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    { "type": "thinking", "thinking": "", "signature": "EqQBCkYIBhgCKkBkJ2W0" },
+    {
+      "type": "text",
+      "text": "{\"actions\":[{\"type\":\"shape\",\"regionIds\":[\"4\"],\"kind\":\"rectangle\",\"text\":\"API Gateway\"},{\"type\":\"connection\",\"regionIds\":[\"5\"],\"kind\":\"arrow\",\"from\":{\"type\":\"region\",\"regionId\":\"4\"},\"to\":{\"type\":\"object\",\"objectId\":\"obj-2\"}},{\"type\":\"uncertainInk\",\"regionIds\":[\"6\"]}]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": { "input_tokens": 1834, "output_tokens": 212 }
+}
