@@ -75,6 +75,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Test
         run: swift test --package-path InkcastCore
+      # The Swift package that xtool builds, before the Xcode project exists beside it.
+      - name: Build the package
+        run: xcodebuild build -scheme Inkcast -destination generic/platform=iOS -derivedDataPath build/package CODE_SIGNING_ALLOWED=NO
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
@@ -85,6 +88,8 @@ jobs:
           -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: Package
         run: |
+          # Fails if Xcode didn't merge Inkcast/Info.plist into the generated one.
+          plutil -extract NSCameraUsageDescription raw build/Build/Products/Release-iphoneos/Inkcast.app/Info.plist
           mkdir -p build/ipa/Payload
           cp -R build/Build/Products/Release-iphoneos/Inkcast.app build/ipa/Payload/
           (cd build/ipa && zip -qr ../Inkcast-unsigned.ipa Payload)
