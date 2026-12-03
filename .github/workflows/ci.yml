@@ -1,0 +1,105 @@
+name: CI
+
+# macOS minutes count 10x and Windows 2x against a private repo's free minutes, so the
+# three-OS matrix runs on main, release tags and by hand, not on every branch push.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web viewer
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+
+  server:
+    name: Server (${{ matrix.preset }})
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            preset: linux
+            triplet: x64-linux
+          - os: macos-latest
+            preset: macos
+            triplet: arm64-osx
+          - os: windows-latest
+            preset: windows
+            triplet: x64-windows-static
+    runs-on: ${{ matrix.os }}
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-binary-cache
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: lukka/get-cmake@latest
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install vcpkg
+        shell: bash
+        run: |
+          git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+      # vcpkg's built packages, cached by triplet and manifest, so most runs skip the dependency build.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-${{ matrix.triplet }}-${{ hashFiles('server/vcpkg.json') }}
+          restore-keys: vcpkg-${{ matrix.triplet }}-
+      - name: Configure
+        working-directory: server
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        working-directory: server
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test
+        working-directory: server
+        run: ctest --preset ${{ matrix.preset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inkcast-${{ matrix.preset }}
+          path: |
+            server/build/${{ matrix.preset }}/inkcast
+            server/build/${{ matrix.preset }}/inkcast.exe
+          if-no-files-found: error
