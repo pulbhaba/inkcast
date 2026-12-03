@@ -82,6 +82,7 @@ add_executable(inkcast_tests
   tests/command_test.cpp
   tests/http_server_test.cpp
   tests/ink_extractor_test.cpp
+  tests/latest_frame_slot_test.cpp
   tests/marked_image_test.cpp
   tests/region_diff_test.cpp
   tests/protocol_examples_test.cpp)
