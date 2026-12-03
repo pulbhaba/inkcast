@@ -1,7 +1,7 @@
 import { CaptureUpdateAction, convertToExcalidrawElements, Excalidraw } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Board } from "./protocol/browser-message";
 import { toSkeletons } from "./board/scene-mapper";
 import { useFrameImage } from "./board/use-frame-image";
@@ -29,6 +29,7 @@ const uiOptions = {
 /** The read-only board, redrawn from the board state on every change and fitted to the view. */
 export function BoardView({ board, api, onApi }: BoardViewProps) {
   const frame = useFrameImage(api, board);
+  const fontsLoaded = useFontsLoaded();
 
   useEffect(() => {
     if (api === null || board === null) {
@@ -37,7 +38,7 @@ export function BoardView({ board, api, onApi }: BoardViewProps) {
     const elements = convertToExcalidrawElements(toSkeletons(board, frame), { regenerateIds: false });
     api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
     fitToView(api);
-  }, [api, board, frame]);
+  }, [api, board, frame, fontsLoaded]);
 
   // Going fullscreen or resizing the window changes the view, so the board is fitted again.
   useEffect(() => {
@@ -56,6 +57,24 @@ export function BoardView({ board, api, onApi }: BoardViewProps) {
   }, [api]);
 
   return <Excalidraw excalidrawAPI={onApi} viewModeEnabled zenModeEnabled UIOptions={uiOptions} />;
+}
+
+/**
+ * Counts finished font loads. Text is measured when the scene is built, and Excalidraw loads its hand-drawn
+ * font only once text needs it, so the first board is measured with a fallback font and has to be rebuilt.
+ */
+function useFontsLoaded(): number {
+  const [loads, setLoads] = useState(0);
+  useEffect(() => {
+    const count = () => {
+      setLoads((previous) => previous + 1);
+    };
+    document.fonts.addEventListener("loadingdone", count);
+    return () => {
+      document.fonts.removeEventListener("loadingdone", count);
+    };
+  }, []);
+  return loads;
 }
 
 function fitToView(api: ExcalidrawImperativeAPI) {

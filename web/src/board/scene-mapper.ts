@@ -5,7 +5,7 @@
  */
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { FileId } from "@excalidraw/excalidraw/element/types";
-import type { Board, BoardObject, Box, Connection, InkObject } from "../protocol/browser-message";
+import type { Board, BoardObject, Box, Connection, InkObject, ShapeObject } from "../protocol/browser-message";
 
 /** The last accepted page, added to Excalidraw as a file; ink objects show their part of it. */
 export type FrameImage = { fileId: FileId; width: number; height: number };
@@ -46,7 +46,7 @@ function objectSkeletons(object: BoardObject, frame: FrameImage | null): Excalid
       }
       // The label's id goes through to Excalidraw's text element; the skeleton type leaves it out, which is why
       // the label is built apart from the literal below.
-      const label = { text: object.text, id: `${object.id}:label`, fontSize: labelFontSize(object.box) };
+      const label = { text: object.text, id: `${object.id}:label`, fontSize: labelFontSize(object, object.text) };
       return [{ type: object.kind, ...common, ...placement, label }];
     }
     case "text":
@@ -117,10 +117,21 @@ function connectionSkeletons(connection: Connection, objectIds: ReadonlySet<stri
   ];
 }
 
-/** A label sized to its shape, so a small box on paper doesn't get a label bigger than itself. */
-function labelFontSize(box: Box): number {
-  return clamp(Math.round(box.height / 4), 14, 32);
+/** How much of a shape's width Excalidraw lets its label use: the middle of an ellipse or a diamond is narrower. */
+const labelWidthShare: Record<ShapeObject["kind"], number> = { rectangle: 0.9, ellipse: 0.7, diamond: 0.5 };
+
+/**
+ * A label sized to its shape, so a small box on paper doesn't get a label bigger than itself, and narrow enough
+ * that its longest word fits on one line instead of being broken in the middle.
+ */
+function labelFontSize(shape: ShapeObject, text: string): number {
+  const longestWord = Math.max(...text.split(/\s+/).map((word) => word.length));
+  const widthFit = (shape.box.width * labelWidthShare[shape.kind]) / (longestWord * averageCharWidth);
+  return clamp(Math.floor(Math.min(shape.box.height / 4, widthFit)), 12, 32);
 }
+
+/** A character's average width as a share of the font size, for Excalidraw's hand-drawn font. */
+const averageCharWidth = 0.6;
 
 /** Text fills the height it was written in, one line of the box per line of text. */
 function textFontSize(box: Box, text: string): number {

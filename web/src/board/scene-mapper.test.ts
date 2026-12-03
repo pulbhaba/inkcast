@@ -28,6 +28,12 @@ describe("toSkeletons", () => {
     expect(byId(toSkeletons(board, frame), "obj-2")).not.toHaveProperty("label");
   });
 
+  it("sizes a label so its longest word fits across the shape", () => {
+    const valid = { id: "obj-5", kind: "diamond" as const, box: { x: 0, y: 0, width: 160, height: 160 }, text: "Valid?", regionIds: [] };
+    const skeleton = byId(toSkeletons({ ...board, objects: [valid] }, frame), "obj-5");
+    expect(skeleton).toMatchObject({ label: { fontSize: 22 } });
+  });
+
   it("draws text objects at their box", () => {
     expect(byId(toSkeletons(board, frame), "obj-3")).toMatchObject({ type: "text", x: 130, y: 400, text: "v1 draft" });
   });
