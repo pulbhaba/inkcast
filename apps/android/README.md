@@ -12,7 +12,7 @@ inkcast debug --out inkcast-debug ~/Downloads/20261203-141500/frame-*.jpg
 
 ## Install
 
-CI builds a debug APK on every run on `main`: download the `inkcast-android` artifact from the run, unzip it and open `app-debug.apk` on the phone, allowing installs from that app when Android asks. It needs Android 10 or later.
+CI builds a debug APK on every run on `main`: download the `inkcast-android` artifact from the run, unzip it and open `app-debug.apk` on the phone, allowing installs from that app when Android asks. It needs Android 9 or later; on Android 9 it also asks for storage, to save frames.
 
 ## Use
 

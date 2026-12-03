@@ -4,6 +4,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only Android 9 needs it to save frames to Pictures/Inkcast; later versions save through MediaStore. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- Cleartext for the plain ws:// link to the server on the LAN; milestone 5 brings pairing and TLS. -->
     <application

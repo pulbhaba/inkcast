@@ -15,8 +15,8 @@ android {
 
     defaultConfig {
         applicationId = "tech.akbo.inkcast"
-        // 29 for MediaStore's RELATIVE_PATH, which saves frames to Pictures/Inkcast without a storage permission.
-        minSdk = 29
+        // Android 9 saves frames with the storage permission; 10 and later through MediaStore without it.
+        minSdk = 28
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"

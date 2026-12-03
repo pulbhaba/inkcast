@@ -3,6 +3,7 @@ package tech.akbo.inkcast
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
-                    CameraPermission {
+                    Permissions {
                         LaunchedEffect(Unit) { bindCamera(previewView) }
                         val state by controller.state.collectAsState()
                         val upload by uploader.state.collectAsState()
@@ -137,25 +138,35 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Shows `content` once the camera permission is granted, and asks for it until then. */
+/** The camera, and on Android 9 the storage that frames are saved to; later versions save without a permission. */
+private val needed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    arrayOf(Manifest.permission.CAMERA)
+} else {
+    arrayOf(Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+}
+
+/** Shows `content` once every permission in `needed` is granted, and asks for them until then. */
 @Composable
-private fun CameraPermission(content: @Composable () -> Unit) {
+private fun Permissions(content: @Composable () -> Unit) {
     val context = LocalContext.current
     var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        mutableStateOf(needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED })
     }
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        granted = needed.all { results[it] == true || ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    }
     if (granted) {
         content()
         return
     }
-    LaunchedEffect(Unit) { request.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(Unit) { request.launch(needed) }
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Inkcast needs the camera to watch the page.", style = MaterialTheme.typography.titleMedium)
-        Button(onClick = { request.launch(Manifest.permission.CAMERA) }) { Text("Allow camera") }
+        val text = if (needed.size == 1) "Inkcast needs the camera to watch the page." else "Inkcast needs the camera to watch the page, and storage to save it."
+        Text(text, style = MaterialTheme.typography.titleMedium)
+        Button(onClick = { request.launch(needed) }) { Text("Allow") }
     }
 }
