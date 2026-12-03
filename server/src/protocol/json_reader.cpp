@@ -45,7 +45,9 @@ std::string ObjectReader::text(std::string_view key) {
 }
 
 void ObjectReader::expect(std::string_view key, std::string_view literal) {
-  if (field(key) != literal) {
+  // Compared as a string: `Json != std::string_view` is ambiguous under MSVC 19.52, which can convert either side.
+  const Json& value = field(key);
+  if (!value.is_string() || value.get_ref<const std::string&>() != literal) {
     fail("'" + std::string(key) + "' must be \"" + std::string(literal) + "\"");
   }
 }
