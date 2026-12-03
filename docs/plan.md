@@ -2,7 +2,7 @@
 
 Written 2026-12-03. First plan for a new open-source project: turn what someone draws on paper into a clean, live diagram in a browser they can share in a meeting.
 
-Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a home server on the user's tailnet as the hosted path, installable packages on macOS, Windows and Linux, and a Docker image. Revised again 2026-12-03 (evening): any model provider, an Android app, and the scope of version 1 (see Where it stands).
+Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a home server on the user's tailnet as the hosted path, installable packages on macOS, Windows and Linux, and a Docker image. Revised again 2026-12-03 (evening): any model provider, an Android app, and the scope of version 1 (see Where it stands). Revised 2026-12-04: local recognition for version 2 (milestones 8 and 9), after testing the `desert-ant-labs/shapes` model.
 
 - **Repo / branch:** `~/projects/inkcast`, `main`, public on GitHub (`pulbhaba/inkcast`).
 - **Licence:** AGPL-3.0.
@@ -15,7 +15,7 @@ Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a h
 - **Done:** milestones 1 to 4, the capture apps for iOS and Android (milestone 6, less the QR scanner), and most of milestone 7 (installers, Docker image, CI, the release job on `v*` tags).
 - **First run against real models, 2026-12-03:** a hand-drawn page from an iPhone, read by OpenAI's `gpt-6-sol` and `gpt-6-luna`, came out as circles with their labels, a rectangle, text and arrows. The user found it working. `gpt-6-luna` is the cheapest model on the user's key and the one they use.
 - **Version 1 ships without milestone 5.** Plain `ws://` on a trusted network, with no pairing, TLS or QR code, is how the user expects version 1 to work. Over a tailnet, `tailscale serve` adds HTTPS.
-- **Version 2:** board snapshots in `~/.inkcast/sessions/`, the browser's camera view of the last frame, the web favicon, and milestone 5.
+- **Version 2:** board snapshots in `~/.inkcast/sessions/`, the browser's camera view of the last frame, the web favicon, milestone 5, and better reading without a model (milestones 8 and 9, see Version 2: local recognition).
 - **Version 1.0.0:** the user tested the macOS package on a MacBook and released it on 2026-12-03.
 
 ---
@@ -197,6 +197,28 @@ Each milestone ends with something that runs. Tests go in the same commit as the
 6. **iOS app.** `CaptureController`, page corners, `StabilityGate`, `FrameUploader` with reconnect and backoff, the QR scanner, and the screens (preview, start and pause, interval, connection state, session ID, frame count, errors). XCTest for `StabilityGate` and the message encoding.
 7. **Release.** Timings panel, the installers, the Docker image and the release workflow. Scaffolding done 2026-12-03: CPack builds the `.pkg`, `.msi`, `.deb`, `.rpm` and archives, the `Dockerfile` and compose example, `--host`, and CI that builds the installers (Linux arm64 included) and the image for amd64 and arm64, pushing it to GHCR on `v*` tags. Still to do: a release job on `v*` tags that uploads the installers to GitHub Releases, checking each installer on a clean machine, and a README with the mount setup and a short demo GIF.
 
+8. **Splitting ink into drawings** (version 2). The first step towards reading pages without a model, and it helps the model too, since it names regions. See Version 2: local recognition.
+9. **More shapes in `sketch`** (version 2). Triangles, pentagons, hexagons and stars fitted the way rectangles and ellipses are now, and curved or elbow connectors. See Version 2: local recognition.
+
+---
+
+### Version 2: local recognition
+
+Added 2026-12-04. Without a model, the server reads only lone rectangles, ellipses, diamonds, lines and arrows with `sketch`, and writing stays as ink. The aim is a useful free, offline mode, with the general model optional for pages the local tools can't read.
+
+**What a test on 2026-12-04 showed.** The `desert-ant-labs/shapes` model (about 1–2 MB, 17 kinds) was run on a real Android page (a notebook page with circles, a ringed "1" and "2", arrows and a box). It reads pen strokes, not pictures, so the ink was traced first: a closed shape as its outer contour, an open stroke by thinning it to a line. Closed shapes came out well: the box at 0.99, the circles and ellipses at 0.89 to 0.99, even with writing or a ring inside; one small ring read as a hexagon. Arrows were weak: one of three read with confidence. When the page was split into pieces automatically, an arrow merged with the circle it touches and a faint arrow shaft broke in two, so most pieces came back "not a shape". **Splitting the page into drawings is the bottleneck for any reader, local or model.** The model itself can't be used (see Decisions).
+
+**Milestone 8: splitting ink into drawings.** `RegionDiff` groups new ink by connected pixels and joins letter-sized fragments into words. It also needs to:
+
+- **Split a closed shape from the strokes touching it.** Fill the paper the shape encloses, as `sketch` already does. The outline is the ink within a stroke width of that filled inside, and ink leaving it (an arrow, a connector) becomes its own region. This also closes the future concern about arrows drawn before capture starts.
+- **Join a broken stroke.** Two fragments whose ends point at each other across a small gap (a few stroke widths, directions within about 20°) are one stroke, as with a faint arrow shaft. This is separate from letter grouping, which joins by box distance.
+- **Keep what's inside a shape apart from it.** Writing or a ring inside a closed shape is its own region, marked as inside that shape, so the planner can make it the shape's label without asking.
+- **Be measured on real pages.** Add real phone pages to `fixtures/` with the expected regions written down (one box per drawing), and a test that counts how many regions match. The Android page above is the first; more from the iPhone.
+
+**Milestone 9: more shapes in `sketch`.** Closed shapes are fitted to their filled inside and scored by overlap, which the test showed is the reliable way to read photographed ink. Add triangles, pentagons, hexagons and stars as more fitted outlines, and curved and elbow connectors as open strokes. Same rule as now: anything unsure stays as ink. Each new kind needs an Excalidraw mapping in `SceneMapper`; kinds Excalidraw lacks (a star, a hexagon) become line shapes.
+
+**Still open:** reading writing without a model. That needs an openly licensed handwriting recogniser small enough to bundle (see Open questions).
+
 ---
 
 ### Estimate
@@ -211,6 +233,8 @@ Each milestone ends with something that runs. Tests go in the same commit as the
 | 6 iOS app | L | 4–5 |
 | 7 Release: installers, image, release workflow | M | 2–3 |
 | **Total** | | 23–29 |
+| 8 Splitting ink into drawings (v2) | M | 3–4 |
+| 9 More shapes in `sketch` (v2) | M | 2–3 |
 
 Milestone 3 is the riskiest and the one most likely to grow: getting recognition right on messy real drawings. C++ adds time to milestones 1, 2, 4 and 5: the CMake, vcpkg and three-OS CI setup, our own image functions in place of `sharp`, and Beast for WebSocket and TLS.
 
@@ -253,6 +277,8 @@ Milestone 3 is the riskiest and the one most likely to grow: getting recognition
 | Android | Out of scope; capture page in the browser; native app | **Native Kotlin app** (CameraX, MediaPipe hands), Android 9 and later | user, 2026-12-03 |
 | Pairing and TLS in v1 | Milestone 5 before v1; plain `ws://` on a trusted network | **Plain `ws://` in v1**; milestone 5 moves to version 2 | user, 2026-12-03 |
 | Snapshots, camera view, favicon | In v1; in v2 | **Version 2** | user, 2026-12-03 |
+| Shape recognition without a model | `desert-ant-labs/shapes`; grow `sketch` | **Grow `sketch`**. The shapes model read closed shapes well, but its licence (Desert Ant Labs Source-Available 1.2) allows loading it only through their SDK (Swift, Kotlin, JavaScript; not C++), production use needs an API key per developer account and an online licence check with no opt-out, offline use needs a custom agreement, and it says it isn't open source. That doesn't fit a self-hosted AGPL server | user, 2026-12-04 |
+| Order of the local recognition work | More shapes first; splitting ink into drawings first | **Splitting first**: on a real page it decided more than the shape reader did, and it helps the model too | user, 2026-12-04 |
 
 ---
 
@@ -296,10 +322,10 @@ Default: Haiku 5.5 (decided 2026-12-03); the eval confirms it, and Sonnet 5.5 is
 - **Hosted mode** (accounts, deployed HTTPS/WSS, rate limits per user). The home server on a tailnet covers one user's own devices; viewers outside the tailnet are out. Signal: people wanting to share with viewers outside their meeting tool.
 - **MCP** to read and export the board from an AI client. Signal: someone wants to use the board from such a client.
 - **Code signing and notarisation** of the macOS and Windows binaries and installers, and signing of the Docker images (e.g. cosign). In v1 the `.pkg`, the `.msi` and the images are unsigned. Unsigned binaries trigger Gatekeeper and SmartScreen warnings, and Apple notarisation needs the US$99 developer account. Signal: users stuck at those warnings, or the account bought for TestFlight.
-- **Splitting touching strokes.** When a drawing is already on the page as capture starts, an arrow that touches its shape is one connected piece of ink, and the model can't describe it as two things. Drawing while Inkcast watches avoids it. Signal: people starting capture over finished drawings.
+- **Splitting touching strokes.** When a drawing is already on the page as capture starts, an arrow that touches its shape is one connected piece of ink, and the model can't describe it as two things. Drawing while Inkcast watches avoids it. Now planned in milestone 8 (2026-12-04).
 
 ---
 
 ### Open questions
 
-None.
+- **Writing without a model.** Which openly licensed handwriting recogniser, small enough to bundle in the server, could read labels offline? Not yet looked into (2026-12-04).
