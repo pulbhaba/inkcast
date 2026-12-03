@@ -220,8 +220,8 @@ Added 2026-12-04. Without a model, the server reads only lone rectangles, ellips
 
 **Drawings for our own model** (added 2026-12-04). The test showed a small stroke model reads closed shapes well. We can't use that one, but we can train our own, openly licensed, if we have the drawings:
 
-- **Collect.** `inkcast --collect <dir>`, off by default, saves each region of new ink as its crop, its traced strokes as JSON, and the kind it was read as, with which reader said so (`sketch` or the model, and which one). Nothing leaves the machine; sending drawings in is up to the person.
-- **Labels.** From `sketch`'s confident answers, the general model's answers, and a person checking them, with a small labelling page in the viewer, if needed, to confirm or correct a kind. **Never from the `desert-ant-labs/shapes` model:** its terms forbid using its outputs to train a competing model or to assemble a competing dataset, and that clause outlasts the licence. Check the general model provider's terms the same way before training on its answers.
+- **Collect.** `inkcast --collect <dir>`, off by default, saves each region of new ink as its crop and its traced strokes as JSON. Only the drawings: no model's or reader's answer is saved with them, so no model's output goes into the training data. Nothing leaves the machine; sending drawings in is up to the person.
+- **Labels.** A person labels the collected drawings, with a small labelling page that shows each crop and its strokes. Model outputs aren't used as labels, and in particular never the `desert-ant-labs/shapes` model's: its terms forbid using its outputs to train a competing model or to assemble a competing dataset, and that clause outlasts the licence.
 - **More drawings.** `sketch`'s own test generator makes synthetic drawings. Public sets such as Quick, Draw! and DIDI may help, once their licences are checked.
 - **Training** comes after enough is collected, as its own milestone: a small model on the traced strokes, small enough to run in the server without a heavy runtime, published under an open licence with its data. Its size, runtime and how much data is enough are open questions.
 
@@ -287,7 +287,7 @@ Milestone 3 is the riskiest and the one most likely to grow: getting recognition
 | Snapshots, camera view, favicon | In v1; in v2 | **Version 2** | user, 2026-12-03 |
 | Shape recognition without a model | `desert-ant-labs/shapes`; grow `sketch` | **Grow `sketch`**. The shapes model read closed shapes well, but its licence (Desert Ant Labs Source-Available 1.2) allows loading it only through their SDK (Swift, Kotlin, JavaScript; not C++), production use needs an API key per developer account and an online licence check with no opt-out, offline use needs a custom agreement, and it says it isn't open source. That doesn't fit a self-hosted AGPL server | user, 2026-12-04 |
 | Order of the local recognition work | More shapes first; splitting ink into drawings first | **Splitting first**: on a real page it decided more than the shape reader did, and it helps the model too | user, 2026-12-04 |
-| Our own shape model | None; train one on drawings Inkcast collects | **Collect drawings in milestone 9, train later**: an openly licensed model in place of the one we can't use. Labels never come from `desert-ant-labs/shapes` | user, 2026-12-04 |
+| Our own shape model | None; train one on drawings Inkcast collects | **Collect drawings in milestone 9, train later**: an openly licensed model in place of the one we can't use. Only drawings are collected, labelled by a person; no model's output is used to train it | user, 2026-12-04 |
 
 ---
 
