@@ -1,0 +1,20 @@
+# Copy to docker-compose.yml, then: ANTHROPIC_API_KEY=... docker compose up -d
+#
+# On a home server in a Tailscale tailnet, keep the port on localhost and put
+# `tailscale serve` in front, which ends TLS with the machine's *.ts.net certificate:
+#   tailscale serve --bg 8686
+# Then open https://<machine>.<tailnet>.ts.net from any device in the tailnet.
+services:
+  inkcast:
+    image: ghcr.io/OWNER/inkcast:latest
+    # build: .                       # or build it from this checkout
+    restart: unless-stopped
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    ports:
+      - "127.0.0.1:8686:8686"        # localhost only; tailscale serve publishes it to the tailnet
+    volumes:
+      - inkcast-data:/data
+
+volumes:
+  inkcast-data:

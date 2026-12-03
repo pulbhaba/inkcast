@@ -1,0 +1,10 @@
+# Only what the image build reads.
+*
+!web/
+!server/
+!LICENSE
+web/node_modules/
+web/dist/
+web/coverage/
+server/build/
+server/vcpkg_installed/
