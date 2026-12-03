@@ -1,8 +1,8 @@
 # Inkcast for iOS
 
-The iOS capture app. It locks the camera over a sheet of paper, finds the page with Vision (or you drag its corners), flattens it, waits until no hand is over the page and the drawing has stopped changing, and saves the page as a JPEG.
+The iOS capture app. It locks the camera over a sheet of paper, finds the page with Vision (or you drag its corners), flattens it, waits until no hand is over the page and the drawing has stopped changing, and sends the page as a JPEG to the Inkcast server on your computer, over the local network.
 
-The server can't take frames from a phone yet (milestone 4), so for now the app saves each frame instead of sending it, in its Documents folder: the Files app shows them under **On My iPhone › Inkcast › \<session\>**, and Finder shows them under the phone's **Files** tab. Run them through the server's ink pipeline on your computer:
+It also saves each frame, sent or not, in its Documents folder: the Files app shows them under **On My iPhone › Inkcast › \<session\>**, and Finder shows them under the phone's **Files** tab. Run them through the server's ink pipeline on your computer:
 
 ```sh
 inkcast debug --out inkcast-debug ~/Downloads/20261203-141500/frame-*.jpg
@@ -22,11 +22,14 @@ An iOS app has to be signed before it installs, and a free Apple ID can sign one
 
 ## Use
 
-1. Mount the phone over the page, so the whole sheet is in view.
-2. Press **Find page**, or drag the four corners onto the page's corners.
-3. Pick how often to look (every 1, 2 or 3 s) and press **Start**. The camera's focus, exposure and white balance lock until you pause.
-4. Draw. The status line shows each tick: *Hand over the page*, *Page changing*, *No new ink*, or *Saved frame N*.
-5. **Share** sends the session's frames to another app (AirDrop to a Mac, say). **New session** starts a new folder.
+1. On the computer, start the server so the phone can reach it: `inkcast --host 0.0.0.0`. It listens on port 8686 and has no pairing or encryption yet, so do this only on a network you trust.
+2. Open `http://<computer>:8686/` in a browser, where `<computer>` is the computer's address on the network, such as `192.168.0.97`, to watch the board.
+3. Mount the phone over the page, so the whole sheet is in view.
+4. Type the same address into the server field, such as `192.168.0.97:8686` (`192.168.0.97` alone means port 8686 too). The app remembers it. Leave the field empty to only save frames.
+5. Press **Find page**, or drag the four corners onto the page's corners.
+6. Pick how often to look (every 1, 2 or 3 s) and press **Start**. The camera's focus, exposure and white balance lock until you pause. The first start asks to find devices on your local network: allow it, or the app can't reach the server.
+7. Draw. The status line shows each tick: *Hand over the page*, *Page changing*, *No new ink*, or *Saved frame N*. The line under it shows the server: *Connecting*, *Connected*, or *Can't reach the server* (it keeps trying, waiting up to 30 s between tries), and how many frames it has sent. A frame that comes while the server is out of reach is saved but not sent; the next one brings the board up to date.
+8. **Share** sends the session's frames to another app (AirDrop to a Mac, say). **New session** starts a new folder.
 
 ## Building
 
