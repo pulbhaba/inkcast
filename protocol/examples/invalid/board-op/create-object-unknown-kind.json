@@ -1,0 +1,10 @@
+{
+  "type": "createObject",
+  "object": {
+    "id": "obj-1",
+    "kind": "star",
+    "box": { "x": 0, "y": 0, "width": 10, "height": 10 },
+    "text": null,
+    "regionIds": ["r1"]
+  }
+}

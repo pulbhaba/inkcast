@@ -1,0 +1,13 @@
+{
+  "type": "createConnection",
+  "connection": {
+    "id": "con-2",
+    "kind": "line",
+    "from": "obj-1",
+    "to": null,
+    "points": [
+      { "x": 240, "y": 190.5 },
+      { "x": 240, "y": 320 }
+    ]
+  }
+}

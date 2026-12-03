@@ -1,0 +1,7 @@
+{
+  "type": "connection",
+  "regionIds": ["7"],
+  "kind": "arrow",
+  "from": { "type": "region", "regionId": "4" },
+  "to": { "type": "object", "objectId": "obj-2" }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "patch",
+  "ops": [
+    {
+      "type": "updateObject",
+      "id": "obj-2",
+      "changes": { "text": "DB" }
+    }
+  ]
+}

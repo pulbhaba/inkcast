@@ -1,0 +1,9 @@
+{
+  "type": "updateObject",
+  "id": "obj-1",
+  "changes": {
+    "box": { "x": 118, "y": 78, "width": 250, "height": 112 },
+    "text": "API Gateway v2",
+    "regionIds": ["r1", "r2", "r8"]
+  }
+}

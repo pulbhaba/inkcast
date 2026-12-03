@@ -1,0 +1,21 @@
+{
+  "type": "patch",
+  "revision": 4,
+  "ops": [
+    {
+      "type": "createObject",
+      "object": {
+        "id": "obj-5",
+        "kind": "diamond",
+        "box": { "x": 400, "y": 600, "width": 160, "height": 160 },
+        "text": "Valid?",
+        "regionIds": ["r7"]
+      }
+    },
+    {
+      "type": "updateObject",
+      "id": "obj-2",
+      "changes": { "text": "DB" }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "type": "status",
+  "phone": "connected",
+  "stage": "idle",
+  "timings": { "captureToServerMs": null, "imageProcessingMs": null, "interpretingMs": null },
+  "battery": 80
+}

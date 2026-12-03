@@ -1,0 +1,4 @@
+{
+  "type": "warning",
+  "message": "The model call timed out; the next frame will try again."
+}

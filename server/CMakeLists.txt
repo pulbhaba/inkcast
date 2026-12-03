@@ -41,6 +41,9 @@ add_custom_command(
 add_library(inkcast_core STATIC
   src/http/http_server.cpp
   src/http/router.cpp
+  src/protocol/board_json.cpp
+  src/protocol/json_reader.cpp
+  src/protocol/messages_json.cpp
   "${web_assets_cpp}")
 target_include_directories(inkcast_core PUBLIC src)
 target_compile_definitions(inkcast_core PUBLIC
@@ -59,8 +62,11 @@ inkcast_warnings(inkcast)
 enable_testing()
 add_executable(inkcast_tests
   tests/main.cpp
-  tests/http_server_test.cpp)
+  tests/http_server_test.cpp
+  tests/protocol_examples_test.cpp)
 target_link_libraries(inkcast_tests PRIVATE inkcast_core doctest::doctest)
+target_compile_definitions(inkcast_tests PRIVATE
+  INKCAST_PROTOCOL_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../protocol/examples")
 inkcast_warnings(inkcast_tests)
 include("${doctest_DIR}/doctest.cmake")
 doctest_discover_tests(inkcast_tests)

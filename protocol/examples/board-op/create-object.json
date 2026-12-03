@@ -1,0 +1,10 @@
+{
+  "type": "createObject",
+  "object": {
+    "id": "obj-1",
+    "kind": "rectangle",
+    "box": { "x": 120, "y": 80, "width": 240, "height": 110.5 },
+    "text": "API Gateway",
+    "regionIds": ["r1", "r2"]
+  }
+}

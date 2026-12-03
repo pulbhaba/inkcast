@@ -1,0 +1,10 @@
+{
+  "type": "status",
+  "phone": "connected",
+  "stage": "interpreting",
+  "timings": {
+    "captureToServerMs": 84.5,
+    "imageProcessingMs": 31,
+    "interpretingMs": null
+  }
+}
