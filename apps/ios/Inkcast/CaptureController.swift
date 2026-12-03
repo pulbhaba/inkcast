@@ -49,6 +49,11 @@ final class CaptureController: ObservableObject {
             self?.state.connection = connection
             self?.state.framesSent = sent
         }
+        // The server on the other end may have an empty board, so the page goes again even if it hasn't changed.
+        uploader.onOpen = { [weak self] in
+            guard let self else { return }
+            self.camera.queue.async { self.lastSaved = nil }
+        }
     }
 
     func startCamera() {

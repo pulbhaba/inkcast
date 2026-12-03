@@ -47,6 +47,11 @@ class CaptureController(
 
     val frames: List<Uri> get() = store?.frames.orEmpty()
 
+    init {
+        // The server on the other end may have an empty board, so the page goes again even if it hasn't changed.
+        uploader.onOpen = { lastSaved = null }
+    }
+
     fun moveCorner(index: Int, to: Corner) = mutableState.update { it.copy(quad = it.quad.moved(index, to)) }
 
     fun setInterval(seconds: Int) = mutableState.update { it.copy(intervalSeconds = seconds) }

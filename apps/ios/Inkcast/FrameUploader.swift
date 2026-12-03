@@ -16,6 +16,9 @@ enum Connection: Equatable {
 final class FrameUploader: NSObject, URLSessionWebSocketDelegate {
     /// Called with the connection and the frames sent since `start`.
     var onChange: ((Connection, Int) -> Void)?
+    /// Called on the uploader's queue each time a connection opens. The server may be new or restarted, with an empty
+    /// board, or pages may have been dropped while the phone was disconnected: either way the page should go again.
+    var onOpen: (() -> Void)?
 
     private static let connectTimeout = 10.0
     private static let heartbeatInterval = 5
@@ -103,6 +106,7 @@ final class FrameUploader: NSObject, URLSessionWebSocketDelegate {
         startHeartbeat(webSocketTask)
         receive(webSocketTask)
         publish(.connected(address.display))
+        onOpen?()
     }
 
     func urlSession(

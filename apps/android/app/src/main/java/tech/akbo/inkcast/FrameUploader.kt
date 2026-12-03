@@ -38,6 +38,12 @@ class FrameUploader(private val client: OkHttpClient) {
     private val mutableState = MutableStateFlow(UploadState())
     val state: StateFlow<UploadState> = mutableState.asStateFlow()
 
+    /**
+     * Called on OkHttp's thread each time a connection opens. The server may be new or restarted, with an empty board,
+     * or pages may have been dropped while disconnected: either way the page should go again.
+     */
+    @Volatile var onOpen: (() -> Unit)? = null
+
     private val timer = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "inkcast-uploader").apply { isDaemon = true }
     }
@@ -167,6 +173,7 @@ class FrameUploader(private val client: OkHttpClient) {
                 TimeUnit.SECONDS,
             )
             mutableState.value = UploadState(Connection.CONNECTED, address.label)
+            onOpen?.invoke()
         }
 
         private fun closed(webSocket: WebSocket, code: Int) {
