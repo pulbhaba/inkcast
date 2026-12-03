@@ -8,7 +8,10 @@ plugins {
 
 android {
     namespace = "app.inkcast.capture"
-    compileSdk = 37
+    // Compose 1.13 needs a compileSdk of at least 37.1.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "app.inkcast.capture"
