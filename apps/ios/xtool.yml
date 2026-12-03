@@ -3,3 +3,5 @@ bundleID: tech.akbo.inkcast
 product: Inkcast
 # Merged over xtool's defaults, as Xcode merges it over the keys it generates.
 infoPath: Inkcast/Info.plist
+# The same 1024 px PNG the Xcode build's asset catalog uses, rendered from apps/icon.svg.
+iconPath: Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
