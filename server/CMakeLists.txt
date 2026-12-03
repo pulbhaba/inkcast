@@ -45,6 +45,7 @@ add_library(inkcast_core STATIC
   src/cli/command.cpp
   src/http/http_server.cpp
   src/http/router.cpp
+  src/http/websockets.cpp
   src/image/codec.cpp
   src/image/components.cpp
   src/ink/ink_extractor.cpp
@@ -93,6 +94,7 @@ add_executable(inkcast_tests
   tests/latest_frame_slot_test.cpp
   tests/marked_image_test.cpp
   tests/region_diff_test.cpp
+  tests/session_test.cpp
   tests/protocol_examples_test.cpp)
 target_link_libraries(inkcast_tests PRIVATE inkcast_core doctest::doctest)
 target_compile_definitions(inkcast_tests PRIVATE

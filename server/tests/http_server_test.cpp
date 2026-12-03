@@ -1,3 +1,5 @@
+#include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -9,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "http/http_server.hpp"
+#include "interpret/null_interpreter.hpp"
 
 namespace {
 
@@ -19,7 +22,9 @@ using tcp = asio::ip::tcp;
 /** A server on a free localhost port, running on its own thread for the length of a test. */
 class RunningServer {
  public:
-  RunningServer() : server_(io_, {asio::ip::make_address("127.0.0.1"), 0}) {
+  RunningServer()
+      : hub_(io_.get_executor(), std::make_unique<inkcast::interpret::NullInterpreter>(), std::nullopt),
+        server_(io_, {asio::ip::make_address("127.0.0.1"), 0}, hub_) {
     server_.start();
     thread_ = std::thread([this] { io_.run(); });
   }
@@ -47,6 +52,7 @@ class RunningServer {
 
  private:
   asio::io_context io_;
+  inkcast::session::SessionHub hub_;
   inkcast::http::HttpServer server_;
   std::thread thread_;
 };
@@ -66,4 +72,5 @@ TEST_CASE("a started server answers /health, the embedded viewer and 404") {
   CHECK(index.body().find("<div id=\"root\">") != std::string::npos);
 
   CHECK(server.get("/missing.js").result() == beast::http::status::not_found);
+  CHECK(server.get("/frame.jpg").result() == beast::http::status::not_found);
 }

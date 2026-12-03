@@ -1,6 +1,8 @@
 #include <csignal>
+#include <cstdlib>
 #include <iostream>
 #include <span>
+#include <string>
 #include <string_view>
 #include <variant>
 
@@ -10,25 +12,55 @@
 #include "cli/command.hpp"
 #include "debug/debug_command.hpp"
 #include "http/http_server.hpp"
+#include "interpret/interpreter_factory.hpp"
+#include "session/session_hub.hpp"
 #include "util/overloaded.hpp"
 
 namespace {
 
 using namespace inkcast::cli;
+namespace interpret = inkcast::interpret;
 
 constexpr std::string_view usage =
     "Usage: inkcast [--host <ip>] [--port <number>]      run the server (default 127.0.0.1:8686)\n"
     "       inkcast debug [--out <dir>] <photo.jpg>...   run photos through the ink pipeline\n";
 
+/** An environment variable's value, or empty. MSVC deprecates getenv, so Windows uses _dupenv_s. */
+std::string environment(const char* name) {
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t size = 0;
+  if (_dupenv_s(&value, &size, name) != 0 || value == nullptr) {
+    return {};
+  }
+  std::string result(value);
+  std::free(value);
+  return result;
+#else
+  const char* value = std::getenv(name);
+  return value != nullptr ? value : "";
+#endif
+}
+
+interpret::InterpreterOptions interpreter_options() {
+  return {.api_key = environment("ANTHROPIC_API_KEY"), .model = interpret::default_model};
+}
+
 int run(const RunOptions& options) {
+  const auto interpreter = interpreter_options();
   boost::asio::io_context io;
-  inkcast::http::HttpServer server(io, {options.host, options.port});
+  inkcast::session::SessionHub hub(io.get_executor(), interpret::make_interpreter(interpreter),
+                                   interpret::interpreter_warning(interpreter));
+  inkcast::http::HttpServer server(io, {options.host, options.port}, hub);
   server.start();
   boost::asio::signal_set signals(io, SIGINT, SIGTERM);
   signals.async_wait([&io](const boost::system::error_code&, int) { io.stop(); });
   const bool local = options.host.is_loopback() || options.host.is_unspecified();
   std::cout << "Inkcast " INKCAST_VERSION " is running at http://" << (local ? "localhost" : options.host.to_string()) << ":"
             << server.port() << "/" << std::endl;
+  if (const auto warning = interpret::interpreter_warning(interpreter)) {
+    std::cout << *warning << std::endl;
+  }
   io.run();
   return 0;
 }

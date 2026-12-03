@@ -57,23 +57,36 @@ Response error(const Request& request, beast_http::status status) {
   return make_response(request, status, "application/json", body.dump());
 }
 
-/** The path without the query string, with "/" meaning the viewer's index page. */
-std::string_view asset_path(std::string_view target) {
-  const auto path = target.substr(0, target.find('?'));
-  return path == "/" ? "/index.html" : path;
+/** The last accepted page; the browser asks again for each new one, so it isn't cached. */
+Response latest_frame(const Request& request, const image::Bytes* frame) {
+  if (frame == nullptr) {
+    return error(request, beast_http::status::not_found);
+  }
+  Response response = make_response(request, beast_http::status::ok, "image/jpeg", std::string(frame->begin(), frame->end()));
+  response.set(beast_http::field::cache_control, "no-store");
+  return response;
 }
 
 }  // namespace
 
-Response respond(const Request& request) {
+std::string_view request_path(const Request& request) {
+  const std::string_view target = request.target();
+  return target.substr(0, target.find('?'));
+}
+
+Response respond(const Request& request, const image::Bytes* frame) {
   if (request.method() != beast_http::verb::get) {
     return error(request, beast_http::status::method_not_allowed);
   }
-  const std::string_view target = request.target();
-  if (target == "/health") {
+  const auto requested = request_path(request);
+  if (requested == "/health") {
     return health(request);
   }
-  const auto path = asset_path(target);
+  if (requested == "/frame.jpg") {
+    return latest_frame(request, frame);
+  }
+  // "/" is the viewer's index page.
+  const std::string_view path = requested == "/" ? "/index.html" : requested;
   const auto assets = web::assets();
   const auto asset = std::ranges::find(assets, path, &web::Asset::path);
   if (asset == assets.end()) {
