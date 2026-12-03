@@ -53,6 +53,9 @@ jobs:
           - os: ubuntu-latest
             preset: linux
             triplet: x64-linux
+          - os: ubuntu-24.04-arm
+            preset: linux-arm64
+            triplet: arm64-linux
           - os: macos-latest
             preset: macos
             triplet: arm64-osx
@@ -75,6 +78,22 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # vcpkg has no arm64 Linux build of its own tools, so it uses the runner's cmake and ninja.
+      - name: Use system tools for vcpkg
+        if: matrix.triplet == 'arm64-linux'
+        run: echo "VCPKG_FORCE_SYSTEM_BINARIES=1" >> "$GITHUB_ENV"
+      - name: Install rpmbuild
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
+      # WiX 5 is the last release without the Open Source Maintenance Fee EULA; CPack drives it as CPACK_WIX_VERSION 4.
+      - name: Install WiX
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
+          "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/5.0.2
+          "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.Util.wixext/5.0.2
       - name: Install vcpkg
         shell: bash
         run: |
@@ -103,3 +122,104 @@ jobs:
             server/build/${{ matrix.preset }}/inkcast
             server/build/${{ matrix.preset }}/inkcast.exe
           if-no-files-found: error
+      - name: Package
+        working-directory: server
+        run: cmake --build --preset ${{ matrix.preset }} --target package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.preset }}
+          path: |
+            server/build/${{ matrix.preset }}/inkcast-*.pkg
+            server/build/${{ matrix.preset }}/inkcast-*.msi
+            server/build/${{ matrix.preset }}/inkcast*.deb
+            server/build/${{ matrix.preset }}/inkcast-*.rpm
+            server/build/${{ matrix.preset }}/inkcast-*.tar.gz
+            server/build/${{ matrix.preset }}/inkcast-*.zip
+          if-no-files-found: error
+
+  # One image per architecture on its own native runner, merged into one multi-arch tag.
+  # Only v* tags push to GHCR; every other run just builds.
+  docker:
+    name: Docker (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux/amd64
+          - os: ubuntu-24.04-arm
+            platform: linux/arm64
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name
+        id: image
+        shell: bash
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/inkcast" >> "$GITHUB_OUTPUT"
+          echo "arch=${PLATFORM#linux/}" >> "$GITHUB_OUTPUT"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - name: Build
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          cache-from: type=gha,scope=docker-${{ steps.image.outputs.arch }}
+          cache-to: type=gha,mode=max,scope=docker-${{ steps.image.outputs.arch }}
+          outputs: ${{ startsWith(github.ref, 'refs/tags/v') && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', steps.image.outputs.name) || 'type=cacheonly' }}
+      - name: Save digest
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: digest-${{ steps.image.outputs.arch }}
+          path: digests/*
+          if-no-files-found: error
+
+  docker-manifest:
+    name: Docker manifest
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: docker
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the multi-arch tags
+        shell: bash
+        working-directory: digests
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/inkcast"
+          sources=()
+          for digest in *; do sources+=("$image@sha256:$digest"); done
+          docker buildx imagetools create --tag "$image:${GITHUB_REF_NAME#v}" --tag "$image:latest" "${sources[@]}"
+          docker buildx imagetools inspect "$image:${GITHUB_REF_NAME#v}"
