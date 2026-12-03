@@ -80,6 +80,12 @@ add_executable(make-fixtures tools/make_fixtures.cpp)
 target_link_libraries(make-fixtures PRIVATE inkcast_core)
 inkcast_warnings(make-fixtures)
 
+# Sends photos to a running server over the phone protocol:
+# `fake-phone [--interval <ms>] <ws://host:port/phone> <photo.jpg>...`
+add_executable(fake-phone tools/fake_phone.cpp)
+target_link_libraries(fake-phone PRIVATE inkcast_core)
+inkcast_warnings(fake-phone)
+
 enable_testing()
 add_executable(inkcast_tests
   tests/main.cpp
