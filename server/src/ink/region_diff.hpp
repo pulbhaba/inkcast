@@ -50,9 +50,10 @@ using RegionChange = std::variant<NewRegions, NoChange, PageDisturbed>;
 
 /**
  * Compares a page's ink with the last accepted page's. Ink within `jitter_pixels` of old ink is old,
- * which absorbs the registration jitter of the phone's page flattening. The new ink's connected
- * fragments are grouped when their boxes come within `merge_gap_pixels`, so the letters of a word
- * become one region.
+ * which absorbs the registration jitter of the phone's page flattening. Fragments touching the page's
+ * edge are dropped. Letter-sized fragments are grouped when their boxes come within
+ * `merge_gap_pixels`, so the letters of a word become one region; bigger fragments (shapes, lines,
+ * arrows) stay regions of their own, so a diagram whose arrows touch its shapes isn't one region.
  */
 struct RegionDiff {
   int jitter_pixels = 2;
@@ -60,6 +61,13 @@ struct RegionDiff {
   int min_fragment_pixels = 20;
   /** About 9 mm on a 1600 px A4 page: the gap between letters of a word, not between two shapes. */
   int merge_gap_pixels = 48;
+  /** A fragment no wider and no taller than this (about 3 cm on a 1600 px A4 page) is letter-sized and may join a word. */
+  int max_letter_pixels = 160;
+  /**
+   * A fragment this close to the page's edge is the table or a shadow showing past page corners set
+   * a little outside the paper, not drawing.
+   */
+  int border_pixels = 3;
   /** Less new ink than this in total is NoChange. */
   int min_new_ink_pixels = 150;
   /** A paper cell whose brightness moved by more than this fraction counts as changed... */

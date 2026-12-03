@@ -73,22 +73,46 @@ PixelBox enclosing(const PixelBox& a, const PixelBox& b) {
   return {x, y, std::max(a.right(), b.right()) - x, std::max(a.bottom(), b.bottom()) - y};
 }
 
-/** Merges fragments whose boxes come within `max_gap`, until no two are that close. */
-std::vector<image::Component> merge_nearby(std::vector<image::Component> fragments, int max_gap) {
-  for (bool merged = true; merged;) {
-    merged = false;
-    for (std::size_t i = 0; i < fragments.size() && !merged; ++i) {
-      for (std::size_t j = i + 1; j < fragments.size() && !merged; ++j) {
-        if (gap(fragments[i].box, fragments[j].box) <= max_gap) {
-          fragments[i] = {enclosing(fragments[i].box, fragments[j].box),
-                          fragments[i].pixel_count + fragments[j].pixel_count};
-          fragments.erase(fragments.begin() + static_cast<std::ptrdiff_t>(j));
-          merged = true;
-        }
+/**
+ * Groups letter-sized fragments whose own boxes come within `settings.merge_gap_pixels`. Distances are
+ * between the fragments, never the growing group, so one group can't swallow its neighbours' space.
+ */
+std::vector<image::Component> group_letters(const RegionDiff& settings, const std::vector<image::Component>& fragments) {
+  const auto letter = [&](const image::Component& c) {
+    return c.box.width <= settings.max_letter_pixels && c.box.height <= settings.max_letter_pixels;
+  };
+  std::vector<std::size_t> parent(fragments.size());
+  for (std::size_t i = 0; i < parent.size(); ++i) {
+    parent[i] = i;
+  }
+  const auto root = [&parent](std::size_t i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  for (std::size_t i = 0; i < fragments.size(); ++i) {
+    for (std::size_t j = i + 1; j < fragments.size(); ++j) {
+      if (letter(fragments[i]) && letter(fragments[j]) &&
+          gap(fragments[i].box, fragments[j].box) <= settings.merge_gap_pixels) {
+        parent[root(j)] = root(i);
       }
     }
   }
-  return fragments;
+  std::vector<std::optional<image::Component>> groups(fragments.size());
+  for (std::size_t i = 0; i < fragments.size(); ++i) {
+    auto& group = groups[root(i)];
+    group = group ? image::Component{enclosing(group->box, fragments[i].box), group->pixel_count + fragments[i].pixel_count}
+                  : fragments[i];
+  }
+  std::vector<image::Component> result;
+  for (auto& group : groups) {
+    if (group) {
+      result.push_back(*group);
+    }
+  }
+  return result;
 }
 
 }  // namespace
@@ -109,7 +133,11 @@ RegionChange RegionDiff::new_regions(const InkMask& previous, const InkMask& cur
     }
   }
   std::vector<image::Component> fragments = image::label_components(fresh).components;
-  std::erase_if(fragments, [this](const image::Component& c) { return c.pixel_count < min_fragment_pixels; });
+  std::erase_if(fragments, [this, &fresh](const image::Component& c) {
+    const bool at_edge = c.box.x < border_pixels || c.box.y < border_pixels ||
+                         c.box.right() > fresh.width - border_pixels || c.box.bottom() > fresh.height - border_pixels;
+    return c.pixel_count < min_fragment_pixels || at_edge;
+  });
   int total = 0;
   for (const auto& fragment : fragments) {
     total += fragment.pixel_count;
@@ -117,7 +145,7 @@ RegionChange RegionDiff::new_regions(const InkMask& previous, const InkMask& cur
   if (total < min_new_ink_pixels) {
     return NoChange{total};
   }
-  auto groups = merge_nearby(std::move(fragments), merge_gap_pixels);
+  auto groups = group_letters(*this, fragments);
   std::ranges::sort(groups, [](const auto& a, const auto& b) {
     return a.box.y != b.box.y ? a.box.y < b.box.y : a.box.x < b.box.x;
   });

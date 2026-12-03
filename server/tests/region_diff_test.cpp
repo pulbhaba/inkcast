@@ -50,3 +50,48 @@ TEST_CASE("a hand over the page and a lighting change are skipped, not read as i
   REQUIRE(std::holds_alternative<PageDisturbed>(lighting));
   CHECK(std::get<PageDisturbed>(lighting).cause == Disturbance::lighting);
 }
+
+namespace {
+
+/** Inks the rectangle from (x, y), `width` by `height`, into `mask`. */
+void ink(inkcast::image::Mask& mask, int x, int y, int width, int height) {
+  for (int row = y; row < y + height; ++row) {
+    for (int column = x; column < x + width; ++column) {
+      mask.bits[inkcast::image::pixel_index(column, row, mask.width)] = 1;
+    }
+  }
+}
+
+/** The outline of a box, 3 px thick. */
+void outline(inkcast::image::Mask& mask, int x, int y, int width, int height) {
+  ink(mask, x, y, width, 3);
+  ink(mask, x, y + height - 3, width, 3);
+  ink(mask, x, y, 3, height);
+  ink(mask, x + width - 3, y, 3, height);
+}
+
+}  // namespace
+
+TEST_CASE("a whole diagram at once is a region per shape, arrow and word, and ink at the page's edge is dropped") {
+  constexpr int width = 600;
+  constexpr int height = 800;
+  InkMask page{{width, height, inkcast::image::Bytes(width * height, 0)},
+               {.cell_size = 50, .columns = 12, .rows = 16, .brightness = std::vector<std::uint8_t>(12 * 16, 200)}};
+  outline(page.ink, 60, 100, 200, 180);   // a box...
+  ink(page.ink, 268, 189, 74, 3);         // ...an arrow starting just clear of it...
+  outline(page.ink, 350, 100, 200, 180);  // ...and the box it points to
+  for (int letter = 0; letter < 3; ++letter) {
+    outline(page.ink, 100 + letter * 30, 400, 20, 30);  // a three-letter word
+  }
+  ink(page.ink, width - 12, 0, 12, height);  // the table past the page's right edge
+  ink(page.ink, 0, height - 8, width, 8);    // and a shadow along its bottom
+
+  const auto change = RegionDiff{}.new_regions(without_ink(page), page, {});
+  REQUIRE(std::holds_alternative<NewRegions>(change));
+  const auto& regions = std::get<NewRegions>(change).regions;
+  REQUIRE(regions.size() == 4);
+  CHECK(contains({59, 99, 202, 182}, regions[0].box));
+  CHECK(contains({349, 99, 202, 182}, regions[1].box));  // numbered top to bottom, then left to right
+  CHECK(contains({267, 188, 76, 5}, regions[2].box));
+  CHECK(contains({99, 399, 82, 32}, regions[3].box));
+}
