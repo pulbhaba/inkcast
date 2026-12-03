@@ -39,6 +39,10 @@ RUN preset=$([ "$(uname -m)" = aarch64 ] && echo linux-arm64 || echo linux) \
 FROM debian:trixie-slim
 COPY --from=server /out/inkcast /usr/local/bin/inkcast
 COPY LICENSE /usr/share/doc/inkcast/LICENSE
+# Root certificates for the HTTPS calls to the Claude API.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 # HOME is the /data volume, so the server's state (~/.inkcast) outlives the container.
 RUN useradd --system --uid 10001 --home-dir /data --create-home inkcast
 ENV HOME=/data

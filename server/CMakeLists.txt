@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(boost_beast CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
 find_package(doctest CONFIG REQUIRED)
 find_package(Stb REQUIRED)
 
@@ -65,9 +66,10 @@ target_include_directories(inkcast_core SYSTEM PRIVATE "${Stb_INCLUDE_DIR}")
 target_compile_definitions(inkcast_core PUBLIC
   INKCAST_VERSION="${PROJECT_VERSION}"
   $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0A00 WIN32_LEAN_AND_MEAN NOMINMAX>)
-target_link_libraries(inkcast_core PUBLIC Boost::beast nlohmann_json::nlohmann_json)
+target_link_libraries(inkcast_core PUBLIC Boost::beast nlohmann_json::nlohmann_json OpenSSL::SSL OpenSSL::Crypto)
 if(WIN32)
-  target_link_libraries(inkcast_core PUBLIC ws2_32 mswsock)
+  # crypt32 reads the Windows root certificate store for TLS.
+  target_link_libraries(inkcast_core PUBLIC ws2_32 mswsock crypt32)
 endif()
 inkcast_warnings(inkcast_core)
 

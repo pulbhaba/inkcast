@@ -5,9 +5,14 @@
   "license": "AGPL-3.0-only",
   "builtin-baseline": "389fc9ebdbd27df4b0a0889467308fbd21d9ff45",
   "dependencies": [
+    {
+      "name": "boost-asio",
+      "features": ["ssl"]
+    },
     "boost-beast",
     "doctest",
     "nlohmann-json",
+    "openssl",
     "stb"
   ]
 }
