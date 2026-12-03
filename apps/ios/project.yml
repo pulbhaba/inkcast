@@ -20,6 +20,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.inkcast.capture
+        # Xcode generates the standard keys and merges in Info.plist, which xtool.yml shares.
+        GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Inkcast/Info.plist
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1

@@ -16,8 +16,9 @@ It needs iOS 17 or later, so it runs on an iPhone XS or XR and newer.
 
 An iOS app has to be signed before it installs, and a free Apple ID can sign one for your own phone, for 7 days at a time.
 
-- **With a Mac:** build it in Xcode (see Building), pick your phone and press Run.
-- **Without a Mac:** CI builds an unsigned `Inkcast-unsigned.ipa` on every run on `main` (the `inkcast-ios` artifact). A sideloading tool that signs with your Apple ID, such as Sideloadly or AltStore on Windows or macOS, can install it.
+- **On Linux, Windows (WSL) or macOS, with xtool:** `xtool dev` builds the app, signs it with your Apple ID and installs it on the phone over USB (see Building).
+- **On a Mac, with Xcode:** build it in Xcode (see Building), pick your phone and press Run.
+- **Without either:** CI builds an unsigned `Inkcast-unsigned.ipa` on every run on `main` (the `inkcast-ios` artifact). A sideloading tool that signs with your Apple ID, such as Sideloadly or AltStore, can install it.
 
 ## Use
 
@@ -29,6 +30,23 @@ An iOS app has to be signed before it installs, and a free Apple ID can sign one
 
 ## Building
 
+The app builds two ways from the same sources and `Inkcast/Info.plist`: as a Swift package (`Package.swift`, `xtool.yml`) with [xtool](https://xtool.sh), or as an Xcode project (`project.yml`).
+
+A free Apple ID needs a bundle identifier no one else has used, so change `app.inkcast.capture` to your own, such as `com.<you>.inkcast`, in `xtool.yml` or in Xcode.
+
+### xtool
+
+Follow xtool's [installation guide](https://xtool.sh/documentation/xtooldocs/installation-linux): the Swift toolchain, `usbmuxd`, `Xcode.xip` downloaded with your Apple ID, then `xtool setup`. Then, with the phone plugged in:
+
+```sh
+cd apps/ios
+xtool dev
+```
+
+The first run asks you to trust the computer on the phone and to turn on Developer Mode, and the app opens only after you trust your Apple ID under **Settings › General › VPN & Device Management**. `xtool dev build --ipa` builds without a phone.
+
+### Xcode
+
 You need Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen), which writes the Xcode project from `project.yml`:
 
 ```sh
@@ -38,7 +56,9 @@ xcodegen generate
 open Inkcast.xcodeproj
 ```
 
-In Xcode, choose your team under **Signing & Capabilities**. A free Apple ID needs a bundle identifier no one else has used, so change `app.inkcast.capture` to your own, such as `com.<you>.inkcast`.
+In Xcode, choose your team under **Signing & Capabilities**.
+
+### Tests
 
 The page logic lives in the `InkcastCore` package, with no Apple frameworks, so its tests run anywhere Swift does:
 

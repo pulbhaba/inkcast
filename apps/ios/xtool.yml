@@ -1,0 +1,5 @@
+version: 1
+bundleID: app.inkcast.capture
+product: Inkcast
+# Merged over xtool's defaults, as Xcode merges it over the keys it generates.
+infoPath: Inkcast/Info.plist

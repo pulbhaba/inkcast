@@ -33,3 +33,5 @@ local.properties
 .build/
 .swiftpm/
 apps/ios/Inkcast.xcodeproj/
+apps/ios/xtool/
+apps/ios/.bsp/
