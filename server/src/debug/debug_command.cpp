@@ -107,7 +107,7 @@ int run_debug(const DebugOptions& options) {
   std::vector<ink::Region> known;
   int failures = 0;
   for (std::size_t i = 0; i < options.photos.size(); ++i) {
-    char prefix[8];
+    char prefix[24];  // room for any size_t, which GCC 14 checks under -Werror
     std::snprintf(prefix, sizeof prefix, "%02zu", i + 1);
     const auto& photo = options.photos[i];
     std::cout << prefix << ' ' << photo.filename().string() << ": ";
