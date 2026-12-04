@@ -10,11 +10,11 @@ One folder per server run, named for when it started (local time), and three fil
 <dir>/20261204-100432/
   0007-r12.json        the drawing (below)
   0007-r12.jpg         the page photo cut to photoBox
-  0007-r12.png         the region's own ink, box-sized, 0 or 255 (8-bit grey)
+  0007-r12.png         the region's own ink, box-sized, 8-bit grey: 255 where the ink is, 0 elsewhere
   0007-r12.label.json  written later by the labelling page, when a person labels it
 ```
 
-`0007` is the frame's sequence number from the phone, `r12` the region's number. A drawing's id is `<folder>/<name>`, such as `20261204-100432/0007-r12`. The drawing file is written once and never changed; a label is its own file.
+`0007` is the frame's sequence number from the phone (at least four digits; `inkcast debug` and `inkcast replay` use the photo's position, from 1), `r12` the region's number. A drawing is saved once the server has planned its frame; a frame the model gave no answer for is tried again with the next one, and its regions are saved then. A drawing's id is `<folder>/<name>`, such as `20261204-100432/0007-r12`. The drawing file is written once and never changed; a label is its own file.
 
 ## Drawing (`examples/drawing/drawing.json`)
 

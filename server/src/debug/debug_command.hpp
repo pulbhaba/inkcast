@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 namespace inkcast::debug {
@@ -8,6 +9,8 @@ namespace inkcast::debug {
 struct DebugOptions {
   std::vector<std::filesystem::path> photos;
   std::filesystem::path out_dir = "inkcast-debug";
+  /** `--collect`: also save each new region's drawing there, numbered by the photo's position from 1. */
+  std::optional<std::filesystem::path> collect_dir;
 };
 
 /**

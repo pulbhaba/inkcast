@@ -25,11 +25,11 @@ Command parse_debug(std::span<char* const> args) {
   debug::DebugOptions options;
   for (std::size_t i = 0; i < args.size(); ++i) {
     const std::string_view arg = args[i];
-    if (arg == "--out") {
+    if (arg == "--out" || arg == "--collect") {
       if (i + 1 == args.size()) {
-        return UsageError{"--out needs a directory"};
+        return UsageError{"--out and --collect each need a directory"};
       }
-      options.out_dir = args[++i];
+      (arg == "--out" ? options.out_dir : options.collect_dir.emplace()) = args[++i];
     } else {
       options.photos.emplace_back(arg);
     }
@@ -50,11 +50,11 @@ Command parse_replay(std::span<char* const> args) {
         return UsageError{"--provider, --model, --base-url and --effort each need a value"};
       }
       *field = args[++i];
-    } else if (arg == "--out") {
+    } else if (arg == "--out" || arg == "--collect") {
       if (i + 1 == args.size()) {
-        return UsageError{"--out needs a directory"};
+        return UsageError{"--out and --collect each need a directory"};
       }
-      options.out_dir = args[++i];
+      (arg == "--out" ? options.out_dir : options.collect_dir) = args[++i];
     } else {
       options.photos.emplace_back(arg);
     }
@@ -65,11 +65,15 @@ Command parse_replay(std::span<char* const> args) {
   return options;
 }
 
-/** Sets one `--port`, `--host` or model flag's value; returns the error message, or an empty one. */
+/** Sets one `--port`, `--host`, `--collect` or model flag's value; returns the error message, or an empty one. */
 std::string_view set_option(RunOptions& options, std::string_view name, std::string_view value) {
   if (auto* field = model_field(options.model, name)) {
     *field = value;
     return "";
+  }
+  if (name == "--collect") {
+    options.collect_dir = value;
+    return value.empty() ? "--collect needs a directory" : "";
   }
   if (name == "--port") {
     const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), options.port);
@@ -95,7 +99,8 @@ Command parse_command(std::span<char* const> args) {
     if (arg == "--help" || arg == "-h") {
       return ShowUsage{};
     }
-    const bool known = arg == "--port" || arg == "--host" || model_field(options.model, arg) != nullptr;
+    const bool known =
+        arg == "--port" || arg == "--host" || arg == "--collect" || model_field(options.model, arg) != nullptr;
     if (!known || i + 1 == args.size()) {
       return UsageError{"unknown or incomplete option"};
     }

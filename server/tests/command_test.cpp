@@ -47,3 +47,24 @@ TEST_CASE("--provider, --model and --base-url choose the model, for the server a
   CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "replay"})));
   CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "replay", "a.jpg", "--model"})));
 }
+
+TEST_CASE("--collect is off unless given, for the server, debug and replay") {
+  CHECK_FALSE(std::get<RunOptions>(parse(std::array{"inkcast"})).collect_dir.has_value());
+  const auto run = std::get<RunOptions>(parse(std::array{"inkcast", "--collect", "drawings", "--port", "9000"}));
+  CHECK(run.collect_dir == std::filesystem::path("drawings"));
+  CHECK(run.port == 9000);
+  CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "--collect"})));
+
+  const auto debug = std::get<inkcast::debug::DebugOptions>(
+      parse(std::array{"inkcast", "debug", "--collect", "drawings", "a.jpg"}));
+  CHECK(debug.collect_dir == std::filesystem::path("drawings"));
+  CHECK(debug.photos.size() == 1);
+  CHECK_FALSE(std::get<inkcast::debug::DebugOptions>(parse(std::array{"inkcast", "debug", "a.jpg"})).collect_dir);
+  CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "debug", "a.jpg", "--collect"})));
+
+  const auto replay = std::get<inkcast::replay::ReplayOptions>(
+      parse(std::array{"inkcast", "replay", "--collect", "drawings", "--out", "marked", "a.jpg"}));
+  CHECK(replay.collect_dir == std::filesystem::path("drawings"));
+  CHECK(replay.out_dir == std::filesystem::path("marked"));
+  CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "replay", "a.jpg", "--collect"})));
+}

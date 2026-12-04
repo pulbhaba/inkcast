@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <iomanip>
@@ -16,6 +17,7 @@
 #include <string_view>
 #include <variant>
 
+#include "collect/collector.hpp"
 #include "image/codec.hpp"
 #include "ink/ink_extractor.hpp"
 #include "ink/marked_image.hpp"
@@ -154,6 +156,11 @@ int run_debug(const DebugOptions& options) {
   const ink::MarkedImage marker;
   std::optional<ink::InkMask> accepted;
   std::vector<ink::Region> known;
+  std::optional<collect::Collector> collector;
+  if (options.collect_dir) {
+    collector.emplace(*options.collect_dir);
+  }
+  int collected = 0;
   int failures = 0;
   for (std::size_t i = 0; i < options.photos.size(); ++i) {
     char prefix[24];  // room for any size_t, which GCC 14 checks under -Werror
@@ -193,6 +200,9 @@ int run_debug(const DebugOptions& options) {
     write_file(options.out_dir / (std::string(prefix) + "-mask.png"), mask_png(mask.ink));
     write_file(options.out_dir / (std::string(prefix) + "-strokes.jpg"), strokes_jpeg(page, tracing));
     std::cout << describe(change) << ", " << tracing.strokes.size() << " stroke(s) | " << timer.text() << '\n';
+    if (collector && found != nullptr) {
+      collected += collector->save(static_cast<std::int64_t>(i + 1), page, found->regions);
+    }
     // As the server will: new ink is accepted; with no change, only the paper is taken on, so slow
     // lighting drift doesn't build up into a "lighting changed" skip; a disturbed page changes nothing.
     std::visit(Overloaded{
@@ -208,6 +218,9 @@ int run_debug(const DebugOptions& options) {
                change);
   }
   std::cout << "Wrote " << options.out_dir.string() << '\n';
+  if (collector) {
+    std::cout << "Collected " << collected << " drawing(s) in " << collector->folder().string() << '\n';
+  }
   return failures == 0 ? 0 : 1;
 }
 

@@ -28,14 +28,18 @@ std::int64_t unix_ms(std::chrono::system_clock::time_point time) {
 }  // namespace
 
 SessionHub::SessionHub(asio::any_io_executor executor, std::unique_ptr<interpret::VisionInterpreter> interpreter,
-                       std::optional<std::string> notice)
+                       std::optional<std::string> notice, std::unique_ptr<collect::Collector> collector)
     : executor_(std::move(executor)),
       interpreter_(std::move(interpreter)),
       notice_(std::move(notice)),
+      collector_(std::move(collector)),
       heartbeat_timer_(executor_),
       sent_status_(serialise(BrowserMessage{status_})) {}
 
-SessionHub::~SessionHub() { worker_.join(); }
+SessionHub::~SessionHub() {
+  worker_.join();
+  collect_worker_.join();
+}
 
 // Browsers
 
@@ -139,7 +143,7 @@ void SessionHub::process_next_frame() {
   }
   publish_status();
   auto jpeg = std::make_shared<const image::Bytes>(std::move(frame->jpeg));
-  asio::post(worker_, [this, jpeg, memory = memory_, board = store_.current(), sheet = sheet_] {
+  asio::post(worker_, [this, jpeg, memory = memory_, board = store_.current(), sheet = sheet_, seq = frame->header.seq] {
     const auto interpreting = [this, sheet](double image_processing_ms) {
       asio::post(executor_, [this, sheet, image_processing_ms] {
         if (sheet == sheet_) {
@@ -150,13 +154,14 @@ void SessionHub::process_next_frame() {
       });
     };
     auto result = pipeline_.run(*jpeg, memory, board, *interpreter_, interpreting);
-    asio::post(executor_, [this, sheet, jpeg, result = std::move(result)]() mutable {
-      frame_processed(sheet, jpeg, std::move(result));
+    asio::post(executor_, [this, sheet, seq, jpeg, result = std::move(result)]() mutable {
+      frame_processed(sheet, seq, jpeg, std::move(result));
     });
   });
 }
 
-void SessionHub::frame_processed(std::uint64_t sheet, std::shared_ptr<const image::Bytes> jpeg, FrameResult result) {
+void SessionHub::frame_processed(std::uint64_t sheet, std::int64_t seq, std::shared_ptr<const image::Bytes> jpeg,
+                                 FrameResult result) {
   processing_ = false;
   status_.stage = Stage::idle;
   if (sheet == sheet_) {
@@ -171,7 +176,7 @@ void SessionHub::frame_processed(std::uint64_t sheet, std::shared_ptr<const imag
                      broadcast(WarningMessage{"The model gave no usable answer (" + failed.message +
                                               "); the next frame will try again."});
                    },
-                   [this, &jpeg](Planned& planned) {
+                   [this, seq, &jpeg](Planned& planned) {
                      for (const auto& reason : planned.plan.skipped) {
                        std::clog << "inkcast: skipped an action, " << reason << '\n';
                      }
@@ -179,6 +184,7 @@ void SessionHub::frame_processed(std::uint64_t sheet, std::shared_ptr<const imag
                        broadcast(store_.apply(std::move(planned.plan.ops)));
                      }
                      latest_frame_ = std::move(jpeg);
+                     collect(seq, planned);
                    },
                },
                result.outcome);
@@ -188,6 +194,15 @@ void SessionHub::frame_processed(std::uint64_t sheet, std::shared_ptr<const imag
   }
   publish_status();
   process_next_frame();
+}
+
+void SessionHub::collect(std::int64_t seq, Planned& planned) {
+  if (collector_ == nullptr) {
+    return;
+  }
+  // The page and regions move to the collecting thread; the board is already updated.
+  asio::post(collect_worker_, [collector = collector_.get(), seq, page = std::move(planned.page),
+                               regions = std::move(planned.regions)] { (void)collector->save(seq, page, regions); });
 }
 
 // Sending

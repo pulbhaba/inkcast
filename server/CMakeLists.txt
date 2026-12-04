@@ -44,6 +44,9 @@ add_library(inkcast_core STATIC
   src/board/action_planner.cpp
   src/board/board_store.cpp
   src/cli/command.cpp
+  src/collect/collector.cpp
+  src/collect/drawing_json.cpp
+  src/collect/drawing_store.cpp
   src/http/http_server.cpp
   src/http/router.cpp
   src/http/websockets.cpp
@@ -102,6 +105,7 @@ add_executable(inkcast_tests
   tests/action_planner_test.cpp
   tests/anthropic_api_test.cpp
   tests/board_store_test.cpp
+  tests/collect_test.cpp
   tests/command_test.cpp
   tests/frame_message_test.cpp
   tests/frame_pipeline_test.cpp

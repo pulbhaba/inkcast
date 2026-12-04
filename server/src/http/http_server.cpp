@@ -25,7 +25,7 @@ using tcp = asio::ip::tcp;
 constexpr auto idle_timeout = std::chrono::seconds(30);
 constexpr auto use_tuple = asio::as_tuple(asio::use_awaitable);
 
-asio::awaitable<void> serve(beast::tcp_stream stream, session::SessionHub& hub) {
+asio::awaitable<void> serve(beast::tcp_stream stream, session::SessionHub& hub, const collect::DrawingStore* drawings) {
   beast::flat_buffer buffer;
   for (;;) {
     Request request;
@@ -46,7 +46,7 @@ asio::awaitable<void> serve(beast::tcp_stream stream, session::SessionHub& hub) 
       }
     }
     const auto frame = hub.latest_frame();
-    Response response = respond(request, frame.get());
+    Response response = respond(request, frame.get(), drawings);
     const auto [write_error, written_bytes] = co_await beast::http::async_write(stream, response, use_tuple);
     if (write_error || !response.keep_alive()) {
       break;
@@ -56,7 +56,7 @@ asio::awaitable<void> serve(beast::tcp_stream stream, session::SessionHub& hub) 
   stream.socket().shutdown(tcp::socket::shutdown_send, ignored);
 }
 
-asio::awaitable<void> accept_loop(tcp::acceptor& acceptor, session::SessionHub& hub) {
+asio::awaitable<void> accept_loop(tcp::acceptor& acceptor, session::SessionHub& hub, const collect::DrawingStore* drawings) {
   for (;;) {
     // Accepting into our own socket, not one returned in the result tuple: GCC 15 at -O3 reports that
     // tuple's socket as maybe-uninitialized in the coroutine frame.
@@ -66,17 +66,25 @@ asio::awaitable<void> accept_loop(tcp::acceptor& acceptor, session::SessionHub& 
       co_return;
     }
     if (!accept_error) {
-      asio::co_spawn(acceptor.get_executor(), serve(beast::tcp_stream(std::move(socket)), hub), asio::detached);
+      asio::co_spawn(acceptor.get_executor(), serve(beast::tcp_stream(std::move(socket)), hub, drawings), asio::detached);
     }
   }
 }
 
 }  // namespace
 
-HttpServer::HttpServer(asio::io_context& io, const tcp::endpoint& endpoint, session::SessionHub& hub)
-    : acceptor_(io, endpoint), hub_(hub) {}
+HttpServer::HttpServer(asio::io_context& io, const tcp::endpoint& endpoint, session::SessionHub& hub,
+                       const std::optional<std::filesystem::path>& collect_dir)
+    : acceptor_(io, endpoint), hub_(hub) {
+  if (collect_dir) {
+    drawings_.emplace(*collect_dir);
+  }
+}
 
-void HttpServer::start() { asio::co_spawn(acceptor_.get_executor(), accept_loop(acceptor_, hub_), asio::detached); }
+void HttpServer::start() {
+  const collect::DrawingStore* drawings = drawings_ ? &*drawings_ : nullptr;
+  asio::co_spawn(acceptor_.get_executor(), accept_loop(acceptor_, hub_, drawings), asio::detached);
+}
 
 std::uint16_t HttpServer::port() const { return acceptor_.local_endpoint().port(); }
 

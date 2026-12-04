@@ -16,6 +16,8 @@ struct ReplayOptions {
   std::optional<std::filesystem::path> out_dir;
   /** `--provider`, `--model`, `--base-url` and `--effort`. */
   interpret::ModelChoice model;
+  /** `--collect`: also save each new region's drawing there, numbered by the photo's position from 1. */
+  std::optional<std::filesystem::path> collect_dir;
 };
 
 /**

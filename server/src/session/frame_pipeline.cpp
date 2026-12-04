@@ -25,7 +25,7 @@ FrameResult FramePipeline::run(std::span<const std::uint8_t> jpeg, const PageMem
     return {.outcome = Unreadable{error->message}, .memory = std::nullopt, .image_processing_ms = ms_since(started),
             .interpreting_ms = std::nullopt};
   }
-  const auto& page = std::get<image::RgbImage>(decoded);
+  auto& page = std::get<image::RgbImage>(decoded);
   auto mask = extractor.extract(page);
   const ink::InkMask blank = memory.accepted ? ink::InkMask{} : ink::without_ink(mask);
   const ink::InkMask& previous = memory.accepted ? *memory.accepted : blank;
@@ -63,7 +63,8 @@ FrameResult FramePipeline::run(std::span<const std::uint8_t> jpeg, const PageMem
   for (const auto& region : found->regions) {
     next.known.push_back({region.number, region.box, region.pixel_count, {}, region.inside_of});
   }
-  return {.outcome = Planned{.regions = found->regions, .marked_jpeg = std::move(marked), .plan = std::move(plan)},
+  return {.outcome = Planned{.regions = found->regions, .marked_jpeg = std::move(marked), .plan = std::move(plan),
+                             .page = std::move(page)},
           .memory = std::move(next), .image_processing_ms = image_processing_ms, .interpreting_ms = interpreting_ms};
 }
 

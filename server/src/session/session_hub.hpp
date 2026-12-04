@@ -11,6 +11,7 @@
 #include <boost/asio/thread_pool.hpp>
 
 #include "board/board_store.hpp"
+#include "collect/collector.hpp"
 #include "image/image.hpp"
 #include "interpret/vision_interpreter.hpp"
 #include "protocol/browser_message.hpp"
@@ -46,14 +47,17 @@ class PhoneLink {
  */
 class SessionHub {
  public:
-  /** `notice`, if any, is a warning each browser gets when it connects, such as running without a model. */
+  /**
+   * `notice`, if any, is a warning each browser gets when it connects, such as running without a model.
+   * With a `collector` (`--collect`), every new region's drawing is saved, on a thread of its own.
+   */
   SessionHub(boost::asio::any_io_executor executor, std::unique_ptr<interpret::VisionInterpreter> interpreter,
-             std::optional<std::string> notice);
+             std::optional<std::string> notice, std::unique_ptr<collect::Collector> collector = nullptr);
   SessionHub(const SessionHub&) = delete;
   SessionHub& operator=(const SessionHub&) = delete;
   SessionHub(SessionHub&&) = delete;
   SessionHub& operator=(SessionHub&&) = delete;
-  /** Waits for the frame being processed, if any. */
+  /** Waits for the frame being processed, if any, and for drawings still being saved. */
   ~SessionHub();
 
   /** Sends the browser the board, then the status. */
@@ -72,7 +76,9 @@ class SessionHub {
 
  private:
   void process_next_frame();
-  void frame_processed(std::uint64_t sheet, std::shared_ptr<const image::Bytes> jpeg, FrameResult result);
+  void frame_processed(std::uint64_t sheet, std::int64_t seq, std::shared_ptr<const image::Bytes> jpeg,
+                       FrameResult result);
+  void collect(std::int64_t seq, Planned& planned);
   void watch_heartbeats();
   void publish_status();
   void broadcast(const protocol::BrowserMessage& message);
@@ -81,6 +87,7 @@ class SessionHub {
   boost::asio::any_io_executor executor_;
   std::unique_ptr<interpret::VisionInterpreter> interpreter_;
   std::optional<std::string> notice_;
+  std::unique_ptr<collect::Collector> collector_;
   FramePipeline pipeline_;
   board::BoardStore store_;
   PageMemory memory_;
@@ -98,8 +105,10 @@ class SessionHub {
   protocol::StatusMessage status_;
   std::string sent_status_;
 
-  /** Declared last, so it is joined before the members its work uses are destroyed. */
+  /** Declared last, so they are joined before the members their work uses are destroyed. */
   boost::asio::thread_pool worker_{1};
+  /** Saves collected drawings, so writing them never holds up a frame. */
+  boost::asio::thread_pool collect_worker_{1};
 };
 
 }  // namespace inkcast::session

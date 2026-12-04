@@ -1,5 +1,6 @@
 #include "replay/replay_command.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -12,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include "board/board_store.hpp"
+#include "collect/collector.hpp"
 #include "protocol/json.hpp"
 #include "session/frame_pipeline.hpp"
 #include "util/overloaded.hpp"
@@ -47,6 +49,10 @@ int run_replay(const ReplayOptions& options, interpret::VisionInterpreter& inter
   const session::FramePipeline pipeline;
   session::PageMemory memory;
   board::BoardStore store;
+  std::optional<collect::Collector> collector;
+  if (options.collect_dir) {
+    collector.emplace(*options.collect_dir);
+  }
   int failures = 0;
   for (std::size_t i = 0; i < options.photos.size(); ++i) {
     char prefix[24];  // room for any size_t, which GCC 14 checks under -Werror
@@ -82,6 +88,9 @@ int run_replay(const ReplayOptions& options, interpret::VisionInterpreter& inter
                      }
                      if (!planned.plan.ops.empty()) {
                        store.apply(std::move(planned.plan.ops));
+                     }
+                     if (collector) {
+                       collector->save(static_cast<std::int64_t>(i + 1), planned.page, planned.regions);
                      }
                    },
                },

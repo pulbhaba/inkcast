@@ -1,6 +1,8 @@
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -11,6 +13,7 @@
 #include <boost/asio/signal_set.hpp>
 
 #include "cli/command.hpp"
+#include "collect/collector.hpp"
 #include "debug/debug_command.hpp"
 #include "http/http_server.hpp"
 #include "interpret/providers.hpp"
@@ -24,10 +27,15 @@ using namespace inkcast::cli;
 namespace interpret = inkcast::interpret;
 
 constexpr std::string_view usage =
-    "Usage: inkcast [--host <ip>] [--port <number>] [<model options>]       run the server (default 127.0.0.1:8686)\n"
-    "       inkcast debug [--out <dir>] <photo.jpg>...                      run photos through the ink pipeline\n"
-    "       inkcast replay [--out <dir>] [<model options>] <photo.jpg>...   run photos through the whole pipeline\n"
-    "                                                                       and print the board\n"
+    "Usage: inkcast [--host <ip>] [--port <number>] [--collect <dir>] [<model options>]\n"
+    "                                         run the server (default 127.0.0.1:8686)\n"
+    "       inkcast debug [--out <dir>] [--collect <dir>] <photo.jpg>...\n"
+    "                                         run photos through the ink pipeline\n"
+    "       inkcast replay [--out <dir>] [--collect <dir>] [<model options>] <photo.jpg>...\n"
+    "                                         run photos through the whole pipeline and print the board\n"
+    "\n"
+    "--collect <dir> saves each new drawing (its photo, ink and traced strokes, never what it was read\n"
+    "as) under <dir>, in a folder named for the start time, for labelling at /label.\n"
     "\n"
     "Model options (or the INKCAST_PROVIDER, INKCAST_MODEL, INKCAST_BASE_URL and INKCAST_EFFORT variables):\n"
     "  --provider <name>   anthropic   Claude; ANTHROPIC_API_KEY; model defaults to claude-haiku-5-5\n"
@@ -68,8 +76,13 @@ std::string environment(std::string_view variable) {
 int run(const RunOptions& options) {
   auto model = interpret::make_interpreter(options.model, environment);
   boost::asio::io_context io;
-  inkcast::session::SessionHub hub(io.get_executor(), std::move(model.interpreter), model.warning);
-  inkcast::http::HttpServer server(io, {options.host, options.port}, hub);
+  std::unique_ptr<inkcast::collect::Collector> collector;
+  if (options.collect_dir) {
+    collector = std::make_unique<inkcast::collect::Collector>(*options.collect_dir);
+  }
+  const auto collect_folder = collector != nullptr ? collector->folder() : std::filesystem::path{};
+  inkcast::session::SessionHub hub(io.get_executor(), std::move(model.interpreter), model.warning, std::move(collector));
+  inkcast::http::HttpServer server(io, {options.host, options.port}, hub, options.collect_dir);
   server.start();
   boost::asio::signal_set signals(io, SIGINT, SIGTERM);
   signals.async_wait([&io](const boost::system::error_code&, int) { io.stop(); });
@@ -77,6 +90,10 @@ int run(const RunOptions& options) {
   std::cout << "Inkcast " INKCAST_VERSION " is running at http://" << (local ? "localhost" : options.host.to_string()) << ":"
             << server.port() << "/" << std::endl;
   std::cout << model.description << std::endl;
+  if (options.collect_dir) {
+    std::cout << "Collecting drawings in " << collect_folder.string() << "; label them at http://"
+              << (local ? "localhost" : options.host.to_string()) << ":" << server.port() << "/label" << std::endl;
+  }
   io.run();
   return 0;
 }

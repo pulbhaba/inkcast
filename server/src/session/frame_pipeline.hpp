@@ -46,6 +46,8 @@ struct Planned {
   std::vector<ink::Region> regions;
   image::Bytes marked_jpeg;
   board::Plan plan;
+  /** The decoded page, for collecting the regions' drawings. */
+  image::RgbImage page;
 };
 
 using FrameOutcome = std::variant<Unreadable, Skipped, InterpretFailed, Planned>;

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -22,6 +24,8 @@ struct RunOptions {
   std::uint16_t port = default_port;
   /** `--provider`, `--model`, `--base-url` and `--effort`. */
   interpret::ModelChoice model;
+  /** `--collect`: where to save each new region's drawing for labelling; off by default. */
+  std::optional<std::filesystem::path> collect_dir;
 };
 struct ShowUsage {};
 struct UsageError {

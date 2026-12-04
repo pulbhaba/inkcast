@@ -82,6 +82,10 @@ ctest --preset macos
 
 `inkcast debug [--out <dir>] <photo.jpg>...` runs photos of a page, in order, through the ink pipeline and writes each frame's ink mask and the numbered image the model would see to `inkcast-debug/`. `fixtures/` holds generated pages to try it on; `make-fixtures <dir>` regenerates them.
 
+### Collecting drawings
+
+`inkcast --collect <dir>` (off by default) saves every new drawing the server finds, so a person can label them for training an openly licensed shape model: per drawing, its photo crop, its ink and its traced strokes as JSON, in a folder named for when the server started. Only the drawing is saved, never what a model or the local reader made of it, and nothing leaves the machine. While collecting, `http://localhost:8686/label` is the labelling page: it shows each drawing with its strokes over it, and a label is picked with a button or its key (1 to 9, 0, then q, w, e, r), with an optional note. `inkcast debug --collect <dir>` and `inkcast replay --collect <dir>` collect from saved photos, numbering frames by the photo's position. The files and endpoints are in [`protocol/drawings.md`](protocol/drawings.md).
+
 ## Using it
 
 1. Start the server where the phone can reach it, with a model (see Choosing a model):
