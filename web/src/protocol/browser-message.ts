@@ -2,17 +2,33 @@
  * Messages the server sends to the browser. Hand-written to match the server's C++ types in
  * server/src/protocol/; the guards below are checked against protocol/examples/ in a test.
  */
-import { anyOf, arrayOf, isInteger, isNumber, isString, literal, nullable, objectOf, oneOf, partialObjectOf } from "./guards";
+import {
+  anyOf,
+  arrayOf,
+  isInteger,
+  isNumber,
+  isString,
+  literal,
+  nullable,
+  objectOf,
+  objectWithOptional,
+  oneOf,
+  partialObjectOf,
+} from "./guards";
 import type { Guard } from "./guards";
 
 export type Point = { x: number; y: number };
 export type Box = { x: number; y: number; width: number; height: number };
 
-export type ShapeKind = "rectangle" | "ellipse" | "diamond";
-export type ShapeObject = { id: string; kind: ShapeKind; box: Box; text: string | null; regionIds: string[] };
+export type ShapeKind = "rectangle" | "ellipse" | "diamond" | "triangle" | "pentagon" | "hexagon" | "star";
+/** `box` is the shape before it is turned; `rotation` turns it clockwise about the box's centre, in degrees, and is left out when 0. */
+export type ShapeObject = { id: string; kind: ShapeKind; box: Box; text: string | null; regionIds: string[]; rotation?: number };
 export type TextObject = { id: string; kind: "text"; box: Box; text: string; regionIds: string[] };
 export type InkObject = { id: string; kind: "ink"; box: Box; regionIds: string[] };
 export type BoardObject = ShapeObject | TextObject | InkObject;
+
+/** How a connection runs through its points; left out, it is straight. */
+export type ConnectionRoute = "straight" | "curved" | "elbow";
 
 export type Connection = {
   id: string;
@@ -20,6 +36,7 @@ export type Connection = {
   from: string | null;
   to: string | null;
   points: Point[];
+  route?: ConnectionRoute;
 };
 
 export type Board = { revision: number; objects: BoardObject[]; connections: Connection[] };
@@ -50,24 +67,30 @@ const isBox: Guard<Box> = objectOf({ x: isNumber, y: isNumber, width: isNumber, 
 const isRegionIds = arrayOf(isString);
 
 const isBoardObject: Guard<BoardObject> = anyOf<BoardObject>(
-  objectOf({
-    id: isString,
-    kind: oneOf("rectangle", "ellipse", "diamond"),
-    box: isBox,
-    text: nullable(isString),
-    regionIds: isRegionIds,
-  }),
+  objectWithOptional(
+    {
+      id: isString,
+      kind: oneOf("rectangle", "ellipse", "diamond", "triangle", "pentagon", "hexagon", "star"),
+      box: isBox,
+      text: nullable(isString),
+      regionIds: isRegionIds,
+    },
+    { rotation: isNumber },
+  ),
   objectOf({ id: isString, kind: literal("text"), box: isBox, text: isString, regionIds: isRegionIds }),
   objectOf({ id: isString, kind: literal("ink"), box: isBox, regionIds: isRegionIds }),
 );
 
-const isConnection: Guard<Connection> = objectOf({
-  id: isString,
-  kind: oneOf("arrow", "line"),
-  from: nullable(isString),
-  to: nullable(isString),
-  points: arrayOf(isPoint),
-});
+const isConnection: Guard<Connection> = objectWithOptional(
+  {
+    id: isString,
+    kind: oneOf("arrow", "line"),
+    from: nullable(isString),
+    to: nullable(isString),
+    points: arrayOf(isPoint),
+  },
+  { route: oneOf("straight", "curved", "elbow") },
+);
 
 const isBoardOp: Guard<BoardOp> = anyOf<BoardOp>(
   objectOf({ type: literal("createObject"), object: isBoardObject }),

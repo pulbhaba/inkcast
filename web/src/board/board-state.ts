@@ -83,6 +83,10 @@ function withChanges(object: BoardObject, changes: BoardObjectChanges): BoardObj
     case "rectangle":
     case "ellipse":
     case "diamond":
+    case "triangle":
+    case "pentagon":
+    case "hexagon":
+    case "star":
       return { ...object, box, regionIds, text: changes.text ?? object.text };
   }
 }

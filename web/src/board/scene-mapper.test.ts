@@ -95,3 +95,80 @@ describe("toSkeletons", () => {
     );
   });
 });
+
+type Skeleton = ReturnType<typeof toSkeletons>[number];
+
+/** A numeric field of a skeleton, or NaN when it has none. */
+const numberOf = (skeleton: Skeleton | undefined, field: "width" | "height" | "fontSize"): number => {
+  const value: unknown = skeleton === undefined ? undefined : Reflect.get(skeleton, field);
+  return typeof value === "number" ? value : Number.NaN;
+};
+
+describe("toSkeletons for polygons and bent connections", () => {
+  it("draws a polygon as a closed line through its corners, filling its box", () => {
+    const hexagon = { id: "obj-6", kind: "hexagon" as const, box: { x: 100, y: 200, width: 200, height: 100 }, text: null, regionIds: [] };
+    const skeleton = byId(toSkeletons({ ...board, objects: [hexagon] }, frame), "obj-6");
+    expect(skeleton).toMatchObject({ type: "line" });
+    expect(skeleton?.x).toBeCloseTo(300);
+    expect(skeleton?.y).toBeCloseTo(250);
+    expect(numberOf(skeleton, "width")).toBeCloseTo(200);
+    expect(numberOf(skeleton, "height")).toBeCloseTo(100);
+    const near = (x: number, y: number): unknown[] => [expect.closeTo(x), expect.closeTo(y)];
+    expect(skeleton).toMatchObject({
+      points: [near(0, 0), near(-50, 50), near(-150, 50), near(-200, 0), near(-150, -50), near(-50, -50), near(0, 0)],
+    });
+  });
+
+  it("turns a polygon about its box's centre and centres its label on it", () => {
+    const triangle = {
+      id: "obj-7",
+      kind: "triangle" as const,
+      box: { x: 0, y: 0, width: 100, height: 100 },
+      text: "Go",
+      regionIds: [],
+      rotation: 90,
+    };
+    const skeletons = toSkeletons({ ...board, objects: [triangle] }, frame);
+    // Turned a quarter clockwise, the apex points right.
+    const outline = byId(skeletons, "obj-7");
+    expect(outline?.x).toBeCloseTo(100);
+    expect(outline?.y).toBeCloseTo(50);
+    const label = byId(skeletons, "obj-7:label");
+    expect(label).toMatchObject({ type: "text", text: "Go", textAlign: "center" });
+    const width = 2 * numberOf(label, "fontSize") * 0.6;
+    expect((label?.x ?? 0) + width / 2).toBeCloseTo(50);
+  });
+
+  it("draws every polygon kind and binds no connection to one", () => {
+    const kinds = ["triangle", "pentagon", "hexagon", "star"] as const;
+    const objects = kinds.map((kind, i) => ({ id: `p${String(i)}`, kind, box: { x: 0, y: 0, width: 80, height: 80 }, text: null, regionIds: [] }));
+    const arrow = { id: "con-9", kind: "arrow" as const, from: "p0", to: "p1", points: [{ x: 0, y: 0 }, { x: 10, y: 0 }] };
+    const skeletons = toSkeletons({ revision: 1, objects, connections: [arrow] }, frame);
+    for (const [i, corners] of [4, 6, 7, 11].entries()) {
+      expect(byId(skeletons, `p${String(i)}`)).toHaveProperty("points.length", corners);
+    }
+    expect(byId(skeletons, "con-9")).not.toHaveProperty("start");
+    expect(byId(skeletons, "con-9")).not.toHaveProperty("end");
+  });
+
+  it("draws an elbow through its corners and a curve smoothly through its points", () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 50, y: 0 },
+      { x: 50, y: 80 },
+      { x: 120, y: 80 },
+    ];
+    const elbow = { id: "con-5", kind: "line" as const, from: null, to: null, points, route: "elbow" as const };
+    const curve = { id: "con-6", kind: "arrow" as const, from: "obj-1", to: null, points, route: "curved" as const };
+    const skeletons = toSkeletons({ ...board, connections: [elbow, curve] }, frame);
+    const relative = [
+      [0, 0],
+      [50, 0],
+      [50, 80],
+      [120, 80],
+    ];
+    expect(byId(skeletons, "con-5")).toMatchObject({ type: "arrow", points: relative });
+    expect(byId(skeletons, "con-5")).not.toHaveProperty("roundness");
+    expect(byId(skeletons, "con-6")).toMatchObject({ type: "arrow", roundness: { type: 2 }, start: { id: "obj-1" }, points: relative });
+  });
+});

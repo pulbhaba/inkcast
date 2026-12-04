@@ -1,0 +1,20 @@
+{
+  "type": "patch",
+  "revision": 5,
+  "ops": [
+    {
+      "type": "createConnection",
+      "connection": {
+        "id": "con-4",
+        "kind": "line",
+        "from": null,
+        "to": null,
+        "points": [
+          { "x": 0, "y": 0 },
+          { "x": 100, "y": 0 }
+        ],
+        "route": "wavy"
+      }
+    }
+  ]
+}

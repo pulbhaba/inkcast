@@ -40,6 +40,17 @@ export const objectOf =
     Object.keys(value).every((key) => key in shape) &&
     Object.entries(shape).every(([key, guard]) => key in value && guard(value[key]));
 
+/** An object with exactly the `required` fields and any of the `optional` ones, and no others. */
+export const objectWithOptional =
+  <Required extends Record<string, Guard<unknown>>, Optional extends Record<string, Guard<unknown>>>(
+    required: Required,
+    optional: Optional,
+  ): Guard<{ [K in keyof Required]: Guarded<Required[K]> } & { [K in keyof Optional]?: Guarded<Optional[K]> }> =>
+  (value): value is { [K in keyof Required]: Guarded<Required[K]> } & { [K in keyof Optional]?: Guarded<Optional[K]> } =>
+    isRecord(value) &&
+    Object.entries(value).every(([key, field]) => key in required || optional[key]?.(field) === true) &&
+    Object.entries(required).every(([key, guard]) => key in value && guard(value[key]));
+
 /** An object whose fields may be left out, but never unknown ones. */
 export const partialObjectOf =
   <Shape extends Record<string, Guard<unknown>>>(shape: Shape): Guard<{ [K in keyof Shape]?: Guarded<Shape[K]> }> =>
