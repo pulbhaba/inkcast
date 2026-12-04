@@ -1,0 +1,57 @@
+{
+  "about": "Real phone pages (Oukitel C17 Pro, 2026-12-03) and the drawings a person expects on each. A page with `before` expects only the new drawings since that page. `box` is x, y, width, height in page pixels, measured by hand; a drawing matches a region when their boxes overlap by intersection over union of at least 0.5. `kind` uses the label names in protocol/drawings.md; a ring with a digit in it is one `writing` drawing. `insideOf` is the index of the enclosing drawing in the same list; `insideOfBox` is the box of an enclosing drawing from the page before. Printed 'NOTES' at the top is not a drawing.",
+  "pages": [
+    {
+      "photo": "oukitel-page1.jpg",
+      "before": null,
+      "drawings": [
+        { "name": "circle 1", "kind": "ellipse", "box": [129, 308, 232, 309] },
+        { "name": "ring 1", "kind": "writing", "box": [209, 401, 85, 114], "insideOf": 0 },
+        { "name": "arrow from circle 1 to oval 2", "kind": "arrow", "box": [365, 369, 163, 78] },
+        { "name": "oval 2", "kind": "ellipse", "box": [543, 218, 211, 304] },
+        { "name": "ring 2", "kind": "writing", "box": [582, 358, 95, 111], "insideOf": 3 },
+        { "name": "arrow from circle 1 down to the circle", "kind": "arrow", "box": [268, 593, 52, 210] },
+        { "name": "circle", "kind": "ellipse", "box": [215, 800, 198, 197] },
+        { "name": "arrow from the circle to the box", "kind": "arrow", "box": [405, 832, 266, 60] },
+        { "name": "box", "kind": "rectangle", "box": [689, 739, 212, 243] }
+      ]
+    },
+    {
+      "photo": "oukitel-page2-after.jpg",
+      "before": "oukitel-page2-before.jpg",
+      "drawings": [
+        { "name": "ring 3", "kind": "writing", "box": [251, 848, 85, 105], "insideOfBox": [215, 800, 198, 196] }
+      ]
+    },
+    {
+      "photo": "oukitel-page3-after.jpg",
+      "before": "oukitel-page3-before.jpg",
+      "drawings": [
+        { "name": "4", "kind": "writing", "box": [736, 845, 85, 57], "insideOfBox": [682, 740, 217, 242] },
+        { "name": "arrow from the box down to circle 5", "kind": "arrow", "box": [721, 975, 68, 272] },
+        { "name": "circle 5", "kind": "ellipse", "box": [595, 1234, 229, 226] },
+        { "name": "5", "kind": "writing", "box": [679, 1298, 36, 47], "insideOf": 2 }
+      ]
+    },
+    {
+      "photo": "oukitel-page4.jpg",
+      "before": null,
+      "drawings": [
+        { "name": "circle 1", "kind": "ellipse", "box": [156, 314, 237, 304] },
+        { "name": "ring 1", "kind": "writing", "box": [239, 405, 87, 112], "insideOf": 0 },
+        { "name": "arrow from circle 1 to oval 2", "kind": "arrow", "box": [400, 385, 156, 75] },
+        { "name": "oval 2", "kind": "ellipse", "box": [570, 254, 195, 279] },
+        { "name": "ring 2", "kind": "writing", "box": [607, 380, 88, 103], "insideOf": 3 },
+        { "name": "arrow from circle 1 down to circle 3", "kind": "arrow", "box": [296, 595, 50, 210] },
+        { "name": "circle 3", "kind": "ellipse", "box": [234, 800, 204, 204] },
+        { "name": "ring 3", "kind": "writing", "box": [272, 853, 86, 107], "insideOf": 6 },
+        { "name": "arrow from circle 3 to box 4", "kind": "arrow", "box": [432, 831, 258, 55] },
+        { "name": "box 4", "kind": "rectangle", "box": [702, 741, 202, 235] },
+        { "name": "4", "kind": "writing", "box": [753, 841, 78, 55], "insideOf": 9 },
+        { "name": "arrow from box 4 down to circle 5", "kind": "arrow", "box": [752, 970, 54, 267] },
+        { "name": "circle 5", "kind": "ellipse", "box": [620, 1228, 220, 233] },
+        { "name": "5", "kind": "writing", "box": [694, 1293, 42, 56], "insideOf": 12 }
+      ]
+    }
+  ]
+}
