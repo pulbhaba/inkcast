@@ -2,7 +2,7 @@
 
 Written 2026-12-03. First plan for a new open-source project: turn what someone draws on paper into a clean, live diagram in a browser they can share in a meeting.
 
-Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a home server on the user's tailnet as the hosted path, installable packages on macOS, Windows and Linux, and a Docker image. Revised again 2026-12-03 (evening): any model provider, an Android app, and the scope of version 1 (see Where it stands). Revised 2026-12-04: local recognition for version 2 (milestones 8 and 9), after testing the `desert-ant-labs/shapes` model.
+Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a home server on the user's tailnet as the hosted path, installable packages on macOS, Windows and Linux, and a Docker image. Revised again 2026-12-03 (evening): any model provider, an Android app, and the scope of version 1 (see Where it stands). Revised 2026-12-04: local recognition for version 2 (milestones 8 and 9), after testing the `desert-ant-labs/shapes` model. Updated 2026-12-04 (afternoon): milestones 8 and 9 built.
 
 - **Repo / branch:** `~/projects/inkcast`, `main`, public on GitHub (`pulbhaba/inkcast`).
 - **Licence:** AGPL-3.0.
@@ -17,6 +17,7 @@ Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a h
 - **Version 1 ships without milestone 5.** Plain `ws://` on a trusted network, with no pairing, TLS or QR code, is how the user expects version 1 to work. Over a tailnet, `tailscale serve` adds HTTPS.
 - **Version 2:** board snapshots in `~/.inkcast/sessions/`, the browser's camera view of the last frame, the web favicon, milestone 5, and better reading without a model (milestones 8 and 9, see Version 2: local recognition).
 - **Version 1.0.0:** the user tested the macOS package on a MacBook and released it on 2026-12-03.
+- **Milestones 8 and 9 built, 2026-12-04, not yet released:** strokes recovered from ink, ink split into drawings with an "inside of" link, triangles, pentagons, hexagons, stars and curved or elbow connectors, `--collect` and a labelling page. Results and limits are under Version 2: local recognition.
 
 ---
 
@@ -224,6 +225,34 @@ Added 2026-12-04. Without a model, the server reads only lone rectangles, ellips
 - **Labels.** A person labels the collected drawings, with a small labelling page that shows each crop and its strokes. Model outputs aren't used as labels, and in particular never the `desert-ant-labs/shapes` model's: its terms forbid using its outputs to train a competing model or to assemble a competing dataset, and that clause outlasts the licence.
 - **More drawings.** `sketch`'s own test generator makes synthetic drawings. Public sets such as Quick, Draw! and DIDI may help, once their licences are checked.
 - **Training** comes after enough is collected, as its own milestone: a small model on the traced strokes, small enough to run in the server without a heavy runtime, published under an open licence with its data. Its size, runtime and how much data is enough are open questions.
+
+**Built, 2026-12-04.** The contract came first (`Stroke`, `Tracing` and `Tracer` in `sketch.hpp`, a region's own `ink` mask and `inside_of`, the drawing format in `protocol/drawings.md`), then four pieces, each built and reviewed on its own:
+
+- **Stroke recovery** (`sketch::Tracer`, standard C++): thinning, junctions, spur pruning, continuation through the straightest branches, gap bridging. 11–26 ms a page. `inkcast debug` writes the strokes.
+- **Splitting** (`server/src/ink/drawing_split.cpp`, called by `RegionDiff`): closed shapes keep their outline, strokes leaving them are regions of their own, broken shafts and cut-off barbs rejoin, and what's inside a shape is its own region marked `inside_of`. It adds about 130 ms a frame.
+- **More shapes:** triangles, pentagons, hexagons and stars at any turn (`rotation` on the board), curved and elbow connectors (`route` on connections), drawn by the viewer as turned lines and multi-point arrows.
+- **Collecting:** `--collect <dir>` on `run`, `debug` and `replay` saves each drawing's photo crop, ink mask and strokes, with no answer; `/label` shows them for a person to label.
+
+**Measured on real pages.** Six fixture frames in `fixtures/real/` (four from the Oukitel, two from the iPhone, one under warm light) with the expected drawings written by hand in `expected.json`:
+
+| Page | Drawings matched before | After | "Inside of" right |
+|---|---|---|---|
+| Oukitel page 1 | 7/9 | 9/9 | 2/2 |
+| Oukitel page 2, ring added | 1/1 | 1/1 | 1/1 |
+| Oukitel page 3, more added | 3/4 | 4/4 | 2/2 |
+| Oukitel page 4, full page | 11/14 | 14/14 | 5/5 |
+| iPhone page 4 | 10/14 | 14/14 | 5/5 |
+| iPhone page 4, warm light | 5/14 | 8/14 | 0/5 |
+
+An iPhone frame that isn't a fixture split into all 15 of its drawings. With `gpt-6-astra` on 8687, the Oukitel's full page came out right: all ten shapes, each ringed number as a small circle with its digit inside the bigger one, "NOTES" as text, and all four arrows joined at both ends.
+
+**Limits found.** Splitting is no longer the bottleneck:
+
+- **Ink extraction** loses faint ink under warm light, which breaks circles up, and lets the page's printed grey "NOTES" through.
+- **`sketch` on real ink** reads few of the hand-drawn shapes: on the full iPhone page two circles, the box and two arrows, but not the lemon-shaped oval, circle 5 or a half-faint arrow. Under warm light it drew a false elbow line from broken ink.
+- **Small specks** along the page edge still become regions.
+
+**Next:** better ink extraction (adaptive to the paper's colour, dropping printed grey), collecting and labelling drawings from real sessions, then deciding whether to fit `sketch` better or train our own model on them.
 
 **Still open:** reading writing without a model. That needs an openly licensed handwriting recogniser small enough to bundle (see Open questions).
 
