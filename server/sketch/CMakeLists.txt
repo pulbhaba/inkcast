@@ -5,7 +5,7 @@ target_include_directories(inkcast_sketch PUBLIC include)
 target_compile_features(inkcast_sketch PUBLIC cxx_std_20)
 inkcast_warnings(inkcast_sketch)
 
-add_executable(sketch_tests tests/main.cpp tests/recognise_test.cpp)
+add_executable(sketch_tests tests/main.cpp tests/recognise_test.cpp tests/trace_test.cpp)
 target_link_libraries(sketch_tests PRIVATE inkcast_sketch doctest::doctest)
 inkcast_warnings(sketch_tests)
 doctest_discover_tests(sketch_tests)

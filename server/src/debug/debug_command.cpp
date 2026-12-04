@@ -1,6 +1,9 @@
 #include "debug/debug_command.hpp"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <iomanip>
@@ -17,6 +20,7 @@
 #include "ink/ink_extractor.hpp"
 #include "ink/marked_image.hpp"
 #include "ink/region_diff.hpp"
+#include "sketch/sketch.hpp"
 #include "util/overloaded.hpp"
 
 namespace inkcast::debug {
@@ -49,6 +53,47 @@ image::Bytes mask_png(const image::Mask& mask) {
     gray.pixels[i] = mask.bits[i] != 0 ? 0 : 255;
   }
   return image::encode_png(gray);
+}
+
+/**
+ * The traced strokes of the new ink over a faded copy of the page, each in its own colour, with a
+ * dot where it starts, as a JPEG.
+ */
+image::Bytes strokes_jpeg(const image::RgbImage& page, const sketch::Tracing& tracing) {
+  using Colour = std::array<std::uint8_t, 3>;
+  constexpr std::array<Colour, 8> colours{{{230, 25, 75}, {60, 180, 75}, {0, 130, 200}, {245, 130, 48}, {145, 30, 180},
+                                           {0, 160, 160}, {240, 50, 230}, {128, 96, 0}}};
+  image::RgbImage out = page;
+  for (auto& value : out.pixels) {
+    value = static_cast<std::uint8_t>(165 + value * 90 / 255);
+  }
+  const auto dot = [&out](sketch::Point centre, int radius, const Colour& colour) {
+    for (int y = static_cast<int>(centre.y) - radius; y <= static_cast<int>(centre.y) + radius; ++y) {
+      for (int x = static_cast<int>(centre.x) - radius; x <= static_cast<int>(centre.x) + radius; ++x) {
+        if (x >= 0 && y >= 0 && x < out.width && y < out.height &&
+            std::hypot(x - centre.x, y - centre.y) <= radius + 0.5) {
+          const auto at = static_cast<std::ptrdiff_t>(3 * image::pixel_index(x, y, out.width));
+          std::copy(colour.begin(), colour.end(), out.pixels.begin() + at);
+        }
+      }
+    }
+  };
+  for (std::size_t s = 0; s < tracing.strokes.size(); ++s) {
+    const auto& points = tracing.strokes[s].points;
+    const auto& colour = colours[s % colours.size()];
+    for (std::size_t i = 0; i < points.size(); ++i) {
+      // Join each point to the next, across the jumps at junctions and bridged gaps too.
+      const auto& a = points[i];
+      const auto& b = points[i + 1 < points.size() ? i + 1 : (tracing.strokes[s].closed ? 0 : i)];
+      const int steps = std::max(1, static_cast<int>(std::hypot(b.x - a.x, b.y - a.y)));
+      for (int step = 0; step <= steps; ++step) {
+        const double t = static_cast<double>(step) / steps;
+        dot({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}, 1, colour);
+      }
+    }
+    dot(points.front(), 4, colour);
+  }
+  return image::encode_jpeg(out, image::JpegQuality{90});
 }
 
 /** Times each stage and prints them as "decode 12.3 ms, ink 20.1 ms, ...". */
@@ -135,9 +180,15 @@ int run_debug(const DebugOptions& options) {
     const auto marked = marker.render(page, found != nullptr ? std::span<const ink::Region>(found->regions)
                                                              : std::span<const ink::Region>());
     timer.lap("mark");
+    const auto tracing = found != nullptr ? sketch::Tracer{}.trace({.width = found->new_ink.width,
+                                                                    .height = found->new_ink.height,
+                                                                    .bits = found->new_ink.bits})
+                                          : sketch::Tracing{};
+    timer.lap("strokes");
     write_file(options.out_dir / (std::string(prefix) + "-marked.jpg"), marked);
     write_file(options.out_dir / (std::string(prefix) + "-mask.png"), mask_png(mask.ink));
-    std::cout << describe(change) << " | " << timer.text() << '\n';
+    write_file(options.out_dir / (std::string(prefix) + "-strokes.jpg"), strokes_jpeg(page, tracing));
+    std::cout << describe(change) << ", " << tracing.strokes.size() << " stroke(s) | " << timer.text() << '\n';
     // As the server will: new ink is accepted; with no change, only the paper is taken on, so slow
     // lighting drift doesn't build up into a "lighting changed" skip; a disturbed page changes nothing.
     std::visit(Overloaded{

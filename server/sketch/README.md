@@ -1,6 +1,6 @@
 # sketch
 
-Recognises one hand-drawn rectangle, ellipse, diamond, straight line or arrow in a bitmap of pencil strokes. The server uses it to read simple shapes when there is no model to ask. It is standard C++20 with no dependencies (doctest only for its tests) and includes nothing from the server.
+Recognises one hand-drawn rectangle, ellipse, diamond, straight line or arrow in a bitmap of pencil strokes, and recovers the pen strokes in a bitmap of ink. The server uses it to read simple shapes when there is no model to ask. It is standard C++20 with no dependencies (doctest only for its tests) and includes nothing from the server.
 
 ## API
 
@@ -17,6 +17,13 @@ const Recognition found = Recogniser{}.recognise({.width = width, .height = heig
 // found.fit: how well the ink matches the kind, 0 to 1
 ```
 
+```cpp
+const Tracing tracing = Tracer{}.trace({.width = width, .height = height, .bits = bits});
+// tracing.strokes: each stroke's centre line, point by point in the bitmap's pixels, longest first
+// tracing.strokes[i].closed: whether it comes back round to where it started (a circle, a box drawn in one go)
+// tracing.stroke_width: the pen's width in pixels, 0 when there is no ink
+```
+
 `Recogniser`'s fields are its thresholds; the defaults suit strokes 2 to 6 px wide on drawings 50 to 600 px across. Anything it isn't sure of is `unknown`: a wrong shape is worse than ink shown as drawn.
 
 ## How it works
@@ -27,9 +34,24 @@ const Recognition found = Recogniser{}.recognise({.width = width, .height = heig
 4. **Closed shapes.** For each turn from −10° to 10°, a rectangle, an ellipse and a diamond are fitted to the inside's turned bounding box and scored by intersection over union with the inside. The chosen kind must score at least 0.82, and a diamond or an ellipse must beat the other kinds by 0.08. Rectangles and ellipses are told apart by how much of the box's corners (each 0.3 of the sides) the inside fills: a rectangle fills at least 35% even when its sides bow, an ellipse at most 15%; a rounded square in between is `unknown`. Then no more than a speck of ink may lie well inside the fitted shape (writing in a box) or well outside it (something drawn on).
 5. **Open strokes.** The two furthest-apart pixels, found on the convex hull, are the ends, and the shaft runs between them. The middle 40% of the stroke must stay within its width plus 2.5% of the length of the shaft, which rules out curves, zigzags and handwriting; ink off the shaft in the middle is `unknown`. Near each end, ink that leaves the shaft at more than about 12° is a barb. An end with no barbs is plain; an arrowhead has one barb on each side, each a short straight stroke from the end swept back between about 15° and 75°, the two about the same size. Anything else at an end, such as a hook, is `unknown`.
 
+## How tracing works
+
+`Tracer` turns ink into pen strokes with no model. Its fields are its thresholds, in stroke widths, so the defaults suit any scale. A whole page of ink, about 1000 by 1600 px, traces in 10 to 20 ms.
+
+1. **Pinholes.** Paper enclosed by ink and no bigger than a square the pen's width across is filled, so two strokes drawn side by side don't thin to a ladder of tiny loops.
+2. **Thin.** The ink is thinned to lines one pixel wide (Zhang-Suen), and the L-shaped steps it leaves on diagonals are cut to diagonals. The stroke width is twice the median distance from the lines to the paper (a chamfer distance transform), and at least 2 px.
+3. **Nodes and edges.** A line pixel without exactly two neighbours is an end or a junction. Junction pixels within a stroke width of each other, or within the ink's own width there where it is thicker (where lines cross), are one junction. The lines between nodes are edges; a line with no node at all is a loop (a clean circle). Loops shorter than a ring round a hole the pen's width across are dropped as knots.
+4. **Spurs.** A branch shorter than 2.5 widths with a free end, the spur thinning leaves at a corner or a stroke's end, is pruned, shortest first, until none is left. A node left with two edges is a bend, not a junction, and its edges become one: a corner of a box stays in the box's outline.
+5. **Good continuation.** At each junction the branch ends are paired, straightest pair first, never turning by more than 80°. The pairs are chained into strokes: open strokes start at ends with no partner, and what's left over are closed loops. An arrow drawn up to a circle crosses straight on through neither, so the circle and the shaft come out separate. Strokes under 2 widths are specks and are dropped.
+6. **Gaps.** Two open strokes whose ends are within 8 widths and point at each other within 20° are joined, closest pair first; across a gap of a pixel or two an end may be off the other's line by up to the pen's width, since the angle means little there.
+7. **Closed.** A loop is closed, and so is an open stroke at least 8 widths long with one end within 3 widths (or a tenth of its size, for a big shape whose corner doesn't quite meet) of its other third, so a circle whose end runs on past its start counts.
+
+`inkcast debug` draws each frame's traced strokes into `NN-strokes.jpg`, each in its own colour with a dot where it starts.
+
 ## Limits
 
 - A single straight stroke is a line even when it is the letter I or l; the caller decides whether the ink is big enough to be a drawing.
 - Shapes turned more than 10° are `unknown`, and a square turned 45° is a diamond.
 - Arrowheads must be open barbs; closed or filled triangular heads usually come out `unknown`, and so do heads longer than about a third of a short arrow.
 - Curved and elbow connectors are `unknown`.
+- The tracer pairs branches by direction alone, so an arrowhead whose tip lies on a circle can carry a barb into the circle's outline and split it. A box whose stroke has a break next to a connector can take the connector into its outline. Small handwriting breaks into many short strokes.

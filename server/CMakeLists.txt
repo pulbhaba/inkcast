@@ -115,6 +115,7 @@ add_executable(inkcast_tests
   tests/providers_test.cpp
   tests/region_diff_test.cpp
   tests/session_test.cpp
+  tests/stroke_tracing_test.cpp
   tests/protocol_examples_test.cpp)
 target_link_libraries(inkcast_tests PRIVATE inkcast_core doctest::doctest)
 target_compile_definitions(inkcast_tests PRIVATE
