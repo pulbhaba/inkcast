@@ -1,5 +1,5 @@
 {
-  "about": "Real phone pages (Oukitel C17 Pro, 2026-12-03) and the drawings a person expects on each. A page with `before` expects only the new drawings since that page. `box` is x, y, width, height in page pixels, measured by hand; a drawing matches a region when their boxes overlap by intersection over union of at least 0.5. `kind` uses the label names in protocol/drawings.md; a ring with a digit in it is one `writing` drawing. `insideOf` is the index of the enclosing drawing in the same list; `insideOfBox` is the box of an enclosing drawing from the page before. Printed 'NOTES' at the top is not a drawing.",
+  "about": "Real phone pages (Oukitel C17 Pro, 2026-12-03; iPhone XS Max, 2026-12-04, the warm one with faint ink) and the drawings a person expects on each. A page with `before` expects only the new drawings since that page. `box` is x, y, width, height in page pixels, measured by hand; a drawing matches a region when their boxes overlap by intersection over union of at least 0.5. `kind` uses the label names in protocol/drawings.md; a ring with a digit in it is one `writing` drawing. `insideOf` is the index of the enclosing drawing in the same list; `insideOfBox` is the box of an enclosing drawing from the page before. Printed 'NOTES' at the top is not a drawing.",
   "pages": [
     {
       "photo": "oukitel-page1.jpg",
@@ -51,6 +51,46 @@
         { "name": "arrow from box 4 down to circle 5", "kind": "arrow", "box": [752, 970, 54, 267] },
         { "name": "circle 5", "kind": "ellipse", "box": [620, 1228, 220, 233] },
         { "name": "5", "kind": "writing", "box": [694, 1293, 42, 56], "insideOf": 12 }
+      ]
+    },
+    {
+      "photo": "iphone-page4.jpg",
+      "before": null,
+      "drawings": [
+        { "name": "circle 1", "kind": "ellipse", "box": [119, 339, 244, 316] },
+        { "name": "ring 1", "kind": "writing", "box": [206, 433, 87, 116], "insideOf": 0 },
+        { "name": "arrow from circle 1 to oval 2", "kind": "arrow", "box": [368, 404, 161, 77] },
+        { "name": "oval 2", "kind": "ellipse", "box": [543, 266, 198, 288] },
+        { "name": "ring 2", "kind": "writing", "box": [582, 395, 89, 107], "insideOf": 3 },
+        { "name": "arrow from circle 1 down to circle 3", "kind": "arrow", "box": [265, 630, 55, 225] },
+        { "name": "circle 3", "kind": "ellipse", "box": [205, 845, 213, 217] },
+        { "name": "ring 3", "kind": "writing", "box": [244, 901, 92, 115], "insideOf": 6 },
+        { "name": "arrow from circle 3 to box 4", "kind": "arrow", "box": [410, 866, 269, 71] },
+        { "name": "box 4", "kind": "rectangle", "box": [694, 765, 211, 252] },
+        { "name": "4", "kind": "writing", "box": [745, 870, 80, 59], "insideOf": 9 },
+        { "name": "arrow from box 4 down to circle 5", "kind": "arrow", "box": [735, 1008, 73, 290] },
+        { "name": "circle 5", "kind": "ellipse", "box": [618, 1286, 233, 252] },
+        { "name": "5", "kind": "writing", "box": [700, 1357, 40, 61], "insideOf": 12 }
+      ]
+    },
+    {
+      "photo": "iphone-page4-warm.jpg",
+      "before": null,
+      "drawings": [
+        { "name": "circle 1", "kind": "ellipse", "box": [121, 340, 245, 315] },
+        { "name": "ring 1", "kind": "writing", "box": [207, 432, 90, 118], "insideOf": 0 },
+        { "name": "arrow from circle 1 to oval 2", "kind": "arrow", "box": [372, 404, 160, 75] },
+        { "name": "oval 2", "kind": "ellipse", "box": [547, 264, 198, 290] },
+        { "name": "ring 2", "kind": "writing", "box": [585, 396, 90, 105], "insideOf": 3 },
+        { "name": "arrow from circle 1 down to circle 3", "kind": "arrow", "box": [268, 630, 55, 225] },
+        { "name": "circle 3", "kind": "ellipse", "box": [207, 845, 214, 217] },
+        { "name": "ring 3", "kind": "writing", "box": [247, 900, 90, 116], "insideOf": 6 },
+        { "name": "arrow from circle 3 to box 4", "kind": "arrow", "box": [410, 866, 272, 70] },
+        { "name": "box 4", "kind": "rectangle", "box": [700, 765, 208, 252] },
+        { "name": "4", "kind": "writing", "box": [748, 870, 70, 60], "insideOf": 9 },
+        { "name": "arrow from box 4 down to circle 5", "kind": "arrow", "box": [765, 1008, 58, 295] },
+        { "name": "circle 5", "kind": "ellipse", "box": [622, 1284, 230, 254] },
+        { "name": "5", "kind": "writing", "box": [706, 1356, 38, 57], "insideOf": 12 }
       ]
     }
   ]
