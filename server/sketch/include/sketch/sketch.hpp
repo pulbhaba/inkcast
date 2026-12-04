@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace inkcast::sketch {
 
@@ -61,6 +62,45 @@ struct Recogniser {
   double max_bend = 0.025;
 
   [[nodiscard]] Recognition recognise(const Bitmap& ink) const;
+};
+
+/** One pen stroke: the centre line of its ink, point by point in drawing order, in the bitmap's pixels. */
+struct Stroke {
+  std::vector<Point> points;
+  /**
+   * Whether the stroke comes back round to where it started (a circle, a box drawn in one go); its
+   * last point is then near its first, not a repeat of it.
+   */
+  bool closed = false;
+};
+
+/** The pen strokes found in a bitmap, longest first, and the width of the pen. */
+struct Tracing {
+  std::vector<Stroke> strokes;
+  /** The ink's stroke width in pixels; 0 when there is no ink. */
+  double stroke_width = 0;
+};
+
+/**
+ * Recovers the pen strokes in a bitmap of ink, with no model: thins the ink to lines, merges the
+ * pixels where lines meet into one junction, prunes the short spurs thinning leaves, continues each
+ * line through the straightest branch at a junction, and bridges small gaps between ends that point
+ * at each other. A shape with an arrow drawn up to it comes out as separate strokes; writing may
+ * break into many short ones. Lengths are in stroke widths, so the defaults suit any scale.
+ */
+struct Tracer {
+  /** A branch shorter than this, with a free end, is a thinning spur and is dropped. */
+  double max_spur_widths = 2.5;
+  /** At a junction a line continues into a branch only if it turns by no more than this. */
+  double max_turn_degrees = 80;
+  /** Two ends this close or closer may be bridged into one stroke... */
+  double max_gap_widths = 8;
+  /** ...when each end points at the other within this angle. */
+  double max_gap_angle_degrees = 20;
+  /** Strokes shorter than this are specks and are dropped. */
+  double min_length_widths = 2;
+
+  [[nodiscard]] Tracing trace(const Bitmap& ink) const;
 };
 
 /** The kind's lowercase name, such as "rectangle". */

@@ -35,7 +35,7 @@ interpret::InterpretInput sample_input() {
   board.revision = 3;
   board.objects.push_back(protocol::ShapeObject{.id = {"obj-2"}, .kind = protocol::ShapeKind::ellipse,
                                                 .box = {10, 20, 100, 50}, .text = "DB", .region_ids = {{"1"}}});
-  return {.marked_jpeg = {0xFF, 0xD8, 0xFF, 0xE0}, .regions = {{.number = 4, .box = {120, 80, 300, 140}, .pixel_count = 900}},
+  return {.marked_jpeg = {0xFF, 0xD8, 0xFF, 0xE0}, .regions = {{.number = 4, .box = {120, 80, 300, 140}, .pixel_count = 900, .ink = {}, .inside_of = {}}},
           .new_ink = {}, .board = board};
 }
 
@@ -101,7 +101,7 @@ TEST_CASE("the request carries the model, the image, the regions, the board and 
 
 TEST_CASE("a region inside a shape on the board says so, so a label isn't taken for a new shape") {
   auto input = sample_input();
-  input.regions.push_back({.number = 5, .box = {30, 30, 40, 20}, .pixel_count = 200});
+  input.regions.push_back({.number = 5, .box = {30, 30, 40, 20}, .pixel_count = 200, .ink = {}, .inside_of = {}});
   input.board.objects.push_back(protocol::ShapeObject{.id = {"obj-9"}, .kind = protocol::ShapeKind::rectangle,
                                                       .box = {0, 0, 500, 500}, .text = std::nullopt, .region_ids = {{"2"}}});
   const auto text = interpret::describe_frame(input);

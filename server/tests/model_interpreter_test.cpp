@@ -94,7 +94,7 @@ interpret::ModelInterpreter interpreter_for(const FakeModelServer& server, std::
 }
 
 const interpret::InterpretInput input = {
-    .marked_jpeg = {0xFF, 0xD8}, .regions = {{1, {0, 0, 10, 10}, 30}}, .new_ink = {}, .board = {}};
+    .marked_jpeg = {0xFF, 0xD8}, .regions = {{1, {0, 0, 10, 10}, 30, {}, {}}}, .new_ink = {}, .board = {}};
 
 }  // namespace
 

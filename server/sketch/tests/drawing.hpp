@@ -33,7 +33,7 @@ class Random {
   std::uint64_t state_;
 };
 
-using Stroke = std::vector<Point>;
+using Path = std::vector<Point>;
 
 /** A bitmap to draw pencil strokes into. */
 struct Canvas {
@@ -44,7 +44,7 @@ struct Canvas {
   [[nodiscard]] Bitmap bitmap() const { return {width, height, bits}; }
 
   /** Stamps a round tip of `radius` along the stroke. */
-  void draw(const Stroke& points, double radius) {
+  void draw(const Path& points, double radius) {
     for (std::size_t i = 0; i < points.size(); ++i) {
       const Point a = points[i];
       const Point b = points[i + 1 < points.size() ? i + 1 : i];
@@ -79,13 +79,13 @@ struct Hand {
 };
 
 /** A wobbly straight stroke from `from` to `to`, running past each end by up to the hand's overshoot. */
-inline Stroke hand_line(Point from, Point to, Random& random, const Hand& hand) {
+inline Path hand_line(Point from, Point to, Random& random, const Hand& hand) {
   const double length = std::hypot(to.x - from.x, to.y - from.y);
   const Point along{(to.x - from.x) / length, (to.y - from.y) / length};
   const double start = -random.next() * hand.overshoot;
   const double end = length + random.next() * hand.overshoot;
   const double phase = random.next() * 2 * std::numbers::pi;
-  Stroke points;
+  Path points;
   for (double s = start; s <= end; s += 4) {
     const double off = hand.wave * std::sin(phase + s / length * 2.5 * std::numbers::pi) + random.symmetric(hand.jitter);
     points.push_back({from.x + along.x * s - along.y * off, from.y + along.y * s + along.x * off});
@@ -102,11 +102,11 @@ inline Point turned(Point point, Point centre, double degrees) {
 }
 
 /** Four strokes through the corners of a box turned by `tilt` degrees, overshooting at each corner. */
-inline std::vector<Stroke> hand_rectangle(Point top_left, Point bottom_right, double tilt, Random& random, const Hand& hand) {
+inline std::vector<Path> hand_rectangle(Point top_left, Point bottom_right, double tilt, Random& random, const Hand& hand) {
   const Point centre{(top_left.x + bottom_right.x) / 2, (top_left.y + bottom_right.y) / 2};
   const std::vector<Point> corners{turned(top_left, centre, tilt), turned({bottom_right.x, top_left.y}, centre, tilt),
                                    turned(bottom_right, centre, tilt), turned({top_left.x, bottom_right.y}, centre, tilt)};
-  std::vector<Stroke> sides;
+  std::vector<Path> sides;
   for (std::size_t i = 0; i < corners.size(); ++i) {
     sides.push_back(hand_line(corners[i], corners[(i + 1) % corners.size()], random, hand));
   }
@@ -114,10 +114,10 @@ inline std::vector<Stroke> hand_rectangle(Point top_left, Point bottom_right, do
 }
 
 /** Four strokes between the midpoints of a box's sides. */
-inline std::vector<Stroke> hand_diamond(Point top_left, Point bottom_right, Random& random, const Hand& hand) {
+inline std::vector<Path> hand_diamond(Point top_left, Point bottom_right, Random& random, const Hand& hand) {
   const Point centre{(top_left.x + bottom_right.x) / 2, (top_left.y + bottom_right.y) / 2};
   const std::vector<Point> corners{{centre.x, top_left.y}, {bottom_right.x, centre.y}, {centre.x, bottom_right.y}, {top_left.x, centre.y}};
-  std::vector<Stroke> sides;
+  std::vector<Path> sides;
   for (std::size_t i = 0; i < corners.size(); ++i) {
     sides.push_back(hand_line(corners[i], corners[(i + 1) % corners.size()], random, hand));
   }
@@ -128,11 +128,11 @@ inline std::vector<Stroke> hand_diamond(Point top_left, Point bottom_right, Rand
  * One stroke round an ellipse (or part of one), from `start_degrees` through `sweep_degrees`: a
  * full ellipse that doesn't quite close sweeps a little under 360, one that overlaps a little over.
  */
-inline Stroke hand_arc(Point centre, double rx, double ry, double start_degrees, double sweep_degrees, Random& random,
+inline Path hand_arc(Point centre, double rx, double ry, double start_degrees, double sweep_degrees, Random& random,
                        const Hand& hand) {
   const double phase = random.next() * 2 * std::numbers::pi;
   const int steps = std::max(8, static_cast<int>(std::abs(sweep_degrees) / 3));
-  Stroke points;
+  Path points;
   for (int i = 0; i <= steps; ++i) {
     const double angle = (start_degrees + sweep_degrees * i / steps) * std::numbers::pi / 180;
     const double wobble = 1 + (hand.wave * std::sin(phase + 3 * angle) + random.symmetric(hand.jitter)) / std::max(rx, ry);
@@ -142,9 +142,9 @@ inline Stroke hand_arc(Point centre, double rx, double ry, double start_degrees,
 }
 
 /** A shaft from `tail` to `tip`, with barbs of `head` pixels swept back by `spread` degrees at the tip (and the tail when `both`). */
-inline std::vector<Stroke> hand_arrow(Point tail, Point tip, double head, double spread, bool both, Random& random,
+inline std::vector<Path> hand_arrow(Point tail, Point tip, double head, double spread, bool both, Random& random,
                                       const Hand& hand) {
-  std::vector<Stroke> strokes{hand_line(tail, tip, random, {.wave = hand.wave, .jitter = hand.jitter, .overshoot = 2})};
+  std::vector<Path> strokes{hand_line(tail, tip, random, {.wave = hand.wave, .jitter = hand.jitter, .overshoot = 2})};
   const auto barbs = [&](Point at, Point from) {
     const double length = std::hypot(from.x - at.x, from.y - at.y);
     const Point back{(from.x - at.x) / length * head, (from.y - at.y) / length * head};

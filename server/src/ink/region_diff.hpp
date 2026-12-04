@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <span>
 #include <variant>
 #include <vector>
@@ -14,6 +15,19 @@ struct Region {
   int number = 0;
   image::PixelBox box;
   int pixel_count = 0;
+  /**
+   * This region's own ink, `box.width` by `box.height`, 1 where the ink is. Boxes may overlap (an
+   * arrow drawn up to a circle, writing inside a box) but two regions never share an ink pixel, so
+   * read a region's ink from here, not by cutting its box from the page. Empty when the region came
+   * from somewhere that had no mask, such as an old region the session remembers only for numbering.
+   */
+  image::Mask ink;
+  /**
+   * The number of the region whose closed shape encloses this one, when this region lies inside a
+   * shape: writing or a ring inside a circle. It may be a region of this frame or an earlier one
+   * (board objects keep their region ids), so the planner can make it that shape's label.
+   */
+  std::optional<int> inside_of;
 };
 
 /** Enough new ink to ask the model about, grouped into numbered regions. */

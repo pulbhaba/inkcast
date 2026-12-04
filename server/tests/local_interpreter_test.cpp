@@ -67,7 +67,7 @@ const protocol::ConnectionAction& connection(const std::vector<protocol::AiActio
 TEST_CASE("without a model, shapes, lines and arrows are read from each region's own new ink") {
   image::Mask ink{800, 700, image::Bytes(800 * 700, 0)};
   std::vector<ink::Region> regions;
-  const auto add = [&regions](image::PixelBox box) { regions.push_back({static_cast<int>(regions.size()) + 1, box, 0}); };
+  const auto add = [&regions](image::PixelBox box) { regions.push_back({static_cast<int>(regions.size()) + 1, box, 0, {}, {}}); };
   // 1: a rectangle, and 2: an arrow from it to the object already on the board.
   add(draw(ink, {{100, 100}, {300, 102}, {301, 250}, {99, 249}, {100, 96}}, 2.5));
   add(draw_arrow(ink, {312, 175}, {508, 178}));
@@ -126,8 +126,8 @@ TEST_CASE("a double-headed arrow and ink that is no shape stay ink") {
   std::vector<ink::Region> regions;
   auto both = draw_arrow(ink, {20, 60}, {300, 60});
   both = enclosing(both, draw(ink, {{20, 60}, {38, 46}}, 2));
-  regions.push_back({1, enclosing(both, draw(ink, {{20, 60}, {38, 74}}, 2)), 0});
-  regions.push_back({2, draw(ink, {{40, 260}, {70, 160}, {100, 260}, {130, 160}, {160, 260}}, 2), 0});
+  regions.push_back({1, enclosing(both, draw(ink, {{20, 60}, {38, 74}}, 2)), 0, {}, {}});
+  regions.push_back({2, draw(ink, {{40, 260}, {70, 160}, {100, 260}, {130, 160}, {160, 260}}, 2), 0, {}, {}});
   interpret::LocalInterpreter interpreter;
   const auto actions = interpreter.interpret({.marked_jpeg = {}, .regions = regions, .new_ink = ink, .board = {}});
   REQUIRE(actions.size() == 2);

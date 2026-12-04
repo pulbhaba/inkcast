@@ -155,7 +155,7 @@ RegionChange RegionDiff::new_regions(const InkMask& previous, const InkMask& cur
   }
   NewRegions result{.regions = {}, .new_ink_pixels = total, .new_ink = std::move(fresh)};
   for (const auto& group : groups) {
-    result.regions.push_back({next++, group.box, group.pixel_count});
+    result.regions.push_back({next++, group.box, group.pixel_count, {}, {}});
   }
   return result;
 }

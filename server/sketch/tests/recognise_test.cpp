@@ -16,7 +16,7 @@ using namespace inkcast::sketch::test;
 
 Recognition recognise(const Canvas& canvas) { return Recogniser{}.recognise(canvas.bitmap()); }
 
-Canvas drawn(int width, int height, const std::vector<Stroke>& strokes, double radius) {
+Canvas drawn(int width, int height, const std::vector<Path>& strokes, double radius) {
   Canvas canvas{.width = width, .height = height};
   for (const auto& stroke : strokes) {
     canvas.draw(stroke, radius);
@@ -52,7 +52,7 @@ TEST_CASE("hand-drawn rectangles, a little turned, overshooting or not quite clo
 
 TEST_CASE("one stroke round with rounded corners is still a rectangle") {
   Random random(5);
-  Stroke stroke;
+  Path stroke;
   const double r = 18;
   const auto corner = [&](double cx, double cy, double from) {
     for (int i = 0; i <= 6; ++i) {
@@ -142,27 +142,27 @@ TEST_CASE("a double-headed arrow has a head at each end") {
 TEST_CASE("handwriting, scribbles, curves and crowded ink are unknown") {
   Random random(7);
   SUBCASE("a joined-up word") {
-    Stroke word;
+    Path word;
     for (double t = 0; t < 7 * 2 * std::numbers::pi; t += 0.2) {
       word.push_back({20 + 9 * t - 14 * std::sin(t), 60 - 22 * std::cos(t) + random.symmetric(1)});
     }
     CHECK(name(recognise(drawn(460, 110, {word}, 2)).kind) == "unknown");
   }
   SUBCASE("letters") {
-    const std::vector<Stroke> letters{{{20, 120}, {45, 20}, {70, 120}}, {{32, 75}, {58, 75}},
+    const std::vector<Path> letters{{{20, 120}, {45, 20}, {70, 120}}, {{32, 75}, {58, 75}},
                                       {{100, 120}, {100, 20}, {140, 30}, {140, 65}, {100, 70}},
                                       {{180, 20}, {180, 120}}};
     CHECK(name(recognise(drawn(220, 140, letters, 2.5)).kind) == "unknown");
   }
   SUBCASE("a zigzag") {
-    Stroke zigzag;
+    Path zigzag;
     for (int i = 0; i <= 8; ++i) {
       zigzag.push_back({20.0 + 45 * i, i % 2 == 0 ? 30.0 : 110.0});
     }
     CHECK(name(recognise(drawn(400, 140, {zigzag}, 2)).kind) == "unknown");
   }
   SUBCASE("a gentle zigzag along a line") {
-    Stroke zigzag;
+    Path zigzag;
     for (int i = 0; i <= 10; ++i) {
       zigzag.push_back({20.0 + 36 * i, i % 2 == 0 ? 40.0 : 64.0});
     }
@@ -185,7 +185,7 @@ TEST_CASE("handwriting, scribbles, curves and crowded ink are unknown") {
   }
   SUBCASE("a box with writing inside") {
     auto strokes = hand_rectangle({20, 20}, {320, 200}, 0, random, {});
-    const std::vector<Stroke> letters{{{100, 150}, {120, 70}, {140, 150}}, {{108, 120}, {132, 120}},
+    const std::vector<Path> letters{{{100, 150}, {120, 70}, {140, 150}}, {{108, 120}, {132, 120}},
                                       {{170, 70}, {170, 150}}, {{200, 70}, {230, 150}}, {{230, 70}, {200, 150}}};
     strokes.insert(strokes.end(), letters.begin(), letters.end());
     CHECK(name(recognise(drawn(340, 220, strokes, 2)).kind) == "unknown");
@@ -202,7 +202,7 @@ TEST_CASE("handwriting, scribbles, curves and crowded ink are unknown") {
     CHECK(name(recognise(drawn(340, 220, strokes, 2)).kind) == "unknown");
   }
   SUBCASE("a triangle") {
-    const Stroke triangle{{160, 20}, {300, 220}, {20, 220}, {160, 20}};
+    const Path triangle{{160, 20}, {300, 220}, {20, 220}, {160, 20}};
     CHECK(name(recognise(drawn(320, 240, {triangle}, 2)).kind) == "unknown");
   }
   SUBCASE("a single dot") {
@@ -211,7 +211,7 @@ TEST_CASE("handwriting, scribbles, curves and crowded ink are unknown") {
     CHECK(name(recognise(canvas).kind) == "unknown");
   }
   SUBCASE("a line with a hook at one end") {
-    const Stroke hook{{20, 60}, {300, 60}, {300, 30}, {280, 20}};
+    const Path hook{{20, 60}, {300, 60}, {300, 30}, {280, 20}};
     CHECK(name(recognise(drawn(320, 100, {hook}, 2)).kind) == "unknown");
   }
   SUBCASE("a plus sign") {
@@ -234,7 +234,7 @@ TEST_CASE("lines and arrows of any length, direction and pen are never misread, 
     const auto heads = seed % 3;  // none, one or two
     const Hand hand{.wave = 1 + length / 200, .jitter = 0.6, .overshoot = 0};
     const double head = std::min(15 + random.next() * 25, 0.25 * length);
-    const auto strokes = heads == 0 ? std::vector<Stroke>{hand_line(tail, tip, random, hand)}
+    const auto strokes = heads == 0 ? std::vector<Path>{hand_line(tail, tip, random, hand)}
                                     : hand_arrow(tail, tip, head, 25 + random.next() * 20, heads == 2, random, hand);
     INFO("seed ", seed, ", heads ", heads, ", length ", length, ", angle ", angle * 180 / std::numbers::pi);
     const auto found = recognise(drawn(500, 500, strokes, radius_for(seed)));
@@ -251,11 +251,11 @@ TEST_CASE("lines and arrows of any length, direction and pen are never misread, 
 TEST_CASE("scribbles, arcs and words are never read as anything") {
   for (std::uint64_t seed = 1; seed <= 90; ++seed) {
     Random random(seed);
-    std::vector<Stroke> strokes;
+    std::vector<Path> strokes;
     const auto shape = seed % 3;
     if (shape == 0) {
       // A scribble: a few strokes between random points, each turning sharply.
-      Stroke scribble{{50 + random.next() * 300, 50 + random.next() * 300}};
+      Path scribble{{50 + random.next() * 300, 50 + random.next() * 300}};
       for (int i = 0; i < 3 + static_cast<int>(seed % 4); ++i) {
         scribble.push_back({50 + random.next() * 300, 50 + random.next() * 300});
       }
@@ -266,7 +266,7 @@ TEST_CASE("scribbles, arcs and words are never read as anything") {
                                  90 + random.next() * 210, random, {}));
     } else {
       // A joined-up word of a few loops.
-      Stroke word;
+      Path word;
       const double size = 10 + random.next() * 20;
       for (double t = 0; t < (2 + static_cast<double>(seed % 5)) * 2 * std::numbers::pi; t += 0.2) {
         word.push_back({40 + size * (t / 2 - 0.8 * std::sin(t)), 200 - size * 1.5 * std::cos(t) + random.symmetric(1)});

@@ -1,0 +1,16 @@
+{
+  "format": "inkcast-drawing",
+  "version": 1,
+  "id": "20261204-100432/0007-r12",
+  "savedAt": "2026-12-04T00:04:40Z",
+  "page": { "width": 956, "height": 1600 },
+  "region": 12,
+  "box": { "x": 610, "y": 1080, "width": 182, "height": 176 },
+  "insideOf": null,
+  "photo": "0007-r12.jpg",
+  "photoBox": { "x": 596, "y": 1066, "width": 210, "height": 204 },
+  "ink": "0007-r12.png",
+  "strokeWidth": 3.4,
+  "strokes": [],
+  "kind": "ellipse"
+}

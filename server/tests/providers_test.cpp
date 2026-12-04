@@ -52,7 +52,7 @@ TEST_CASE("with no provider and no Anthropic key, shapes are read locally, with 
 
   // With no ink mask to read, every region is shown as drawn.
   const auto actions = setup.interpreter->interpret(
-      {.marked_jpeg = {}, .regions = {{3, {0, 0, 5, 5}, 20}, {4, {9, 9, 5, 5}, 20}}, .new_ink = {}, .board = {}});
+      {.marked_jpeg = {}, .regions = {{3, {0, 0, 5, 5}, 20, {}, {}}, {4, {9, 9, 5, 5}, 20, {}, {}}}, .new_ink = {}, .board = {}});
   REQUIRE(actions.size() == 2);
   CHECK(std::get<protocol::UncertainInkAction>(actions[1]).region_ids.at(0).value == "4");
 

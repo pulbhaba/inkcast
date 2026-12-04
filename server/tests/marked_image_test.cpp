@@ -7,7 +7,7 @@
 #include "ink/marked_image.hpp"
 
 TEST_CASE("the marked image is a 1200 px JPEG with the region boxes drawn on it") {
-  const std::vector<inkcast::ink::Region> regions{{1, {290, 510, 550, 400}, 9000}, {2, {430, 648, 230, 126}, 3400}};
+  const std::vector<inkcast::ink::Region> regions{{1, {290, 510, 550, 400}, 9000, {}, {}}, {2, {430, 648, 230, 126}, 3400, {}, {}}};
   const auto jpeg = inkcast::ink::MarkedImage{}.render(inkcast::test::load_fixture("04-label.jpg"), regions);
   const auto decoded = inkcast::image::decode_jpeg(jpeg);
   REQUIRE(std::holds_alternative<inkcast::image::RgbImage>(decoded));
