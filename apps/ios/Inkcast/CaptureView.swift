@@ -28,7 +28,7 @@ struct CaptureView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .disabled(state.capturing)
-                Picker("Look every", selection: Binding(get: { state.intervalSeconds }, set: controller.setInterval)) {
+                Picker("Send at most every", selection: Binding(get: { state.intervalSeconds }, set: controller.setInterval)) {
                     ForEach(1...3, id: \.self) { seconds in
                         Text("\(seconds) s").tag(seconds)
                     }

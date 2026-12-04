@@ -49,13 +49,37 @@ object PageImages {
         return bytes.toByteArray()
     }
 
+    /**
+     * The page shrunk to `THUMB_LONG_SIDE` by halving it until the last step is less than half: a filtered scale
+     * samples only the four pixels around each point, so one big step would skip most of a thin pen line and let tiny
+     * camera jitter flip whole thumb pixels, while each halving averages every pixel.
+     */
     fun thumb(page: Bitmap): Thumb {
+        var small = page
+        while (max(small.width, small.height) >= THUMB_LONG_SIDE * 2) {
+            small = shrink(small, max(1, small.width / 2), max(1, small.height / 2), page)
+        }
         val scale = THUMB_LONG_SIDE.toFloat() / max(page.width, page.height)
         val width = max(1, (page.width * scale).roundToInt())
         val height = max(1, (page.height * scale).roundToInt())
-        val small = Bitmap.createScaledBitmap(page, width, height, true)
+        small = shrink(small, width, height, page)
         val argb = IntArray(width * height)
         small.getPixels(argb, 0, width, 0, 0, width, height)
+        if (small !== page) {
+            small.recycle()
+        }
         return Thumb.fromArgb(width, height, argb)
+    }
+
+    /** `bitmap` scaled to `width` by `height`, recycling it unless it is `keep`. */
+    private fun shrink(bitmap: Bitmap, width: Int, height: Int, keep: Bitmap): Bitmap {
+        if (bitmap.width == width && bitmap.height == height) {
+            return bitmap
+        }
+        val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        if (bitmap !== keep && scaled !== bitmap) {
+            bitmap.recycle()
+        }
+        return scaled
     }
 }

@@ -87,7 +87,7 @@ fun CaptureScreen(
                 singleLine = true,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Every", style = MaterialTheme.typography.bodyMedium)
+                Text("At most every", style = MaterialTheme.typography.bodyMedium)
                 for (seconds in 1..3) {
                     FilterChip(
                         selected = state.intervalSeconds == seconds,

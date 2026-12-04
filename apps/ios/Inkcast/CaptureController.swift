@@ -4,7 +4,7 @@ import InkcastCore
 
 struct CaptureState {
     var capturing = false
-    var intervalSeconds = 2
+    var intervalSeconds = 1
     var quad = PageQuad.standard
     /// Width over height of the upright camera image; 3:4 until the first frame says otherwise.
     var imageAspect = 3.0 / 4.0
@@ -17,8 +17,9 @@ struct CaptureState {
     var status = "Drag the corners onto the page, or find it, then start."
 }
 
-/// Runs one tick every `intervalSeconds` while capturing: flattens the page, checks it with the `StabilityGate` and
-/// saves the pages it lets through, sending them to the server too when one is set. `state` lives on the main thread; ticks run on the camera's queue and keep their
+/// Looks at the page every `lookSeconds` while capturing: flattens it, lets the `StabilityGate` decide whether new ink
+/// has settled, and saves the pages it lets through, sending them to the server too when one is set. `intervalSeconds`
+/// is the shortest time between two pages. `state` lives on the main thread; ticks run on the camera's queue and keep their
 /// own copy of the settings, so the two threads share nothing but the messages between them.
 final class CaptureController: ObservableObject {
     @Published private(set) var state = CaptureState()
@@ -28,20 +29,19 @@ final class CaptureController: ObservableObject {
     private let images = PageImages()
     private let hands = HandDetector()
     private let pages = PageDetector()
-    private let gate = StabilityGate()
+    private var gate = StabilityGate()
 
     // Only touched on the camera's queue.
     private var tickQuad = PageQuad.standard
-    private var tickInterval = 2
     private var tickCapturing = false
     private var findPageRequested = false
     private var store: FrameStore?
-    private var previous: Thumb?
-    private var lastSaved: Thumb?
-    private var nextTickAt: TimeInterval = 0
+    private var nextLookAt: TimeInterval = 0
     private var lastAspect = 0.0
 
     private static let serverKey = "server"
+    /// Often enough to send soon after the pen lifts, seldom enough to leave the camera's queue mostly idle.
+    private static let lookSeconds = 0.25
 
     init() {
         state.server = UserDefaults.standard.string(forKey: Self.serverKey) ?? ""
@@ -52,7 +52,7 @@ final class CaptureController: ObservableObject {
         // The server on the other end may have an empty board, so the page goes again even if it hasn't changed.
         uploader.onOpen = { [weak self] in
             guard let self else { return }
-            self.camera.queue.async { self.lastSaved = nil }
+            self.camera.queue.async { self.gate.forgetSent() }
         }
     }
 
@@ -71,7 +71,7 @@ final class CaptureController: ObservableObject {
 
     func setInterval(_ seconds: Int) {
         state.intervalSeconds = seconds
-        camera.queue.async { self.tickInterval = seconds }
+        camera.queue.async { self.gate.minGapSeconds = Double(seconds) }
     }
 
     /// Puts the corners on the page Vision finds in the next frame.
@@ -107,8 +107,8 @@ final class CaptureController: ObservableObject {
                     return self.publish("Couldn't make the session folder: \(error.localizedDescription)")
                 }
             }
-            self.previous = nil
-            self.nextTickAt = 0
+            self.gate.restart()
+            self.nextLookAt = 0
             self.tickCapturing = true
         }
     }
@@ -128,8 +128,8 @@ final class CaptureController: ObservableObject {
         state.status = "Drag the corners onto the page, or find it, then start."
         camera.queue.async {
             self.store = nil
-            self.previous = nil
-            self.lastSaved = nil
+            self.gate.restart()
+            self.gate.forgetSent()
         }
     }
 
@@ -138,7 +138,7 @@ final class CaptureController: ObservableObject {
         camera.queue.async { self.tickQuad = quad }
     }
 
-    /// Called on the camera's queue for every frame; does nothing more unless a tick is due.
+    /// Called on the camera's queue for every frame; does nothing more unless a look is due.
     private func onFrame(_ frame: CVPixelBuffer) {
         let aspect = Double(CVPixelBufferGetWidth(frame)) / Double(CVPixelBufferGetHeight(frame))
         if aspect != lastAspect {
@@ -158,29 +158,29 @@ final class CaptureController: ObservableObject {
             }
         }
         let now = ProcessInfo.processInfo.systemUptime
-        guard tickCapturing, let store, now >= nextTickAt else {
+        guard tickCapturing, let store, now >= nextLookAt else {
             return
         }
-        nextTickAt = now + Double(tickInterval)
+        nextLookAt = now + Self.lookSeconds
         let capturedAt = Date()
         guard let page = images.flatten(CIImage(cvPixelBuffer: frame), quad: tickQuad) else {
             return publish("The corners don't outline a page; pause and move them.")
         }
         let thumb = images.thumb(page)
-        let handOverPage = hands.handOverPage(frame, quad: tickQuad)
-        let result = gate.decide(previous: previous, current: thumb, lastSent: lastSaved, handOverPage: handOverPage)
-        previous = thumb
+        let quad = tickQuad
+        let result = gate.look(now: now, current: thumb, handOverPage: { hands.handOverPage(frame, quad: quad) })
         switch result {
         case .handOverPage: publish("Hand over the page.")
         case .pageChanging: publish("Page changing.")
         case .unchanged: publish("No new ink.")
-        case .send: save(page, thumb: thumb, capturedAt: capturedAt, to: store)
+        case .tooSoon: publish("New ink; sending shortly.")
+        case .send: save(page, thumb: thumb, now: now, capturedAt: capturedAt, to: store)
         }
     }
 
     /// Sends the page to the server when connected, and saves it to Files either way, so `inkcast debug` can still
     /// read the session.
-    private func save(_ page: CIImage, thumb: Thumb, capturedAt: Date, to store: FrameStore) {
+    private func save(_ page: CIImage, thumb: Thumb, now: TimeInterval, capturedAt: Date, to store: FrameStore) {
         guard let jpeg = images.jpeg(page) else {
             return publish("Couldn't encode the frame.")
         }
@@ -190,7 +190,7 @@ final class CaptureController: ObservableObject {
         } catch {
             return publish("Couldn't save the frame: \(error.localizedDescription)")
         }
-        lastSaved = thumb
+        gate.sent(thumb, now: now)
         let frames = store.frames
         DispatchQueue.main.async {
             self.state.frames = frames
