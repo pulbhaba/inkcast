@@ -7,6 +7,7 @@
 
 #include "image/image.hpp"
 #include "ink/ink_mask.hpp"
+#include "sketch/sketch.hpp"
 
 namespace inkcast::ink {
 
@@ -63,11 +64,17 @@ struct PageDisturbed {
 using RegionChange = std::variant<NewRegions, NoChange, PageDisturbed>;
 
 /**
- * Compares a page's ink with the last accepted page's. Ink within `jitter_pixels` of old ink is old,
- * which absorbs the registration jitter of the phone's page flattening. Fragments touching the page's
- * edge are dropped. Letter-sized fragments are grouped when their boxes come within
- * `merge_gap_pixels`, so the letters of a word become one region; bigger fragments (shapes, lines,
- * arrows) stay regions of their own, so a diagram whose arrows touch its shapes isn't one region.
+ * Compares a page's ink with the last accepted page's and splits the new ink into drawings. Ink
+ * within `jitter_pixels` of old ink is old, which absorbs the registration jitter of the phone's page
+ * flattening. Fragments touching the page's edge are dropped. The new ink is traced into pen strokes;
+ * a closed stroke big enough to be a shape keeps the ink along it as its outline, and so does paper
+ * the ink encloses once small gaps are closed, for a shape too faint to trace in one stroke. Ink
+ * leaving an outline (an arrow, a connector) is a region of its own. Fragments a traced stroke runs across, such
+ * as a broken shaft the tracer bridged, are one region, and so are an arrowhead's barbs cut from their
+ * shaft. Ink inside a shape is apart from it, marked `inside_of` that shape (or an old shape from
+ * `known`), and all the letter-sized ink inside one shape is one region, so a ring with its digit is
+ * one. Elsewhere letter-sized fragments are grouped when their boxes come within `merge_gap_pixels`,
+ * so the letters of a word become one region; bigger fragments stay regions of their own.
  */
 struct RegionDiff {
   int jitter_pixels = 2;
@@ -82,6 +89,33 @@ struct RegionDiff {
    * a little outside the paper, not drawing.
    */
   int border_pixels = 3;
+  /** How strokes are traced; its gap settings decide which broken strokes join into one. */
+  sketch::Tracer tracer;
+  /** A closed stroke at least this long on its longer side is a shape; smaller loops are letters or rings. */
+  int min_shape_pixels = 160;
+  /** Ink within this many stroke widths (plus a pixel) of a shape's traced centre line is its outline. */
+  double outline_widths = 1.0;
+  /**
+   * A piece left over that lies wholly within this many stroke widths of a shape's outline is part
+   * of it (a wobble, an overshoot), and so is a speck no bigger than twice that beside it, or a piece
+   * outside the shape with at least `min_crumb_fraction` of its ink that close (a side gone over twice).
+   */
+  double crumb_widths = 4;
+  double min_crumb_fraction = 0.8;
+  /**
+   * Paper that ink encloses once the ink is thickened by this many stroke widths (closing gaps up to
+   * twice that) is a shape too, when no closed stroke accounts for it: a circle with a faint side the
+   * tracer couldn't follow. Specks count as ink here, since a faint side is often a row of them.
+   */
+  double close_gap_widths = 5;
+  /** Such a hole whose outline is more than this fraction another shape's is not a shape of its own. */
+  double max_shared_outline = 0.25;
+  /** A piece no longer than this many stroke widths, apart from a shaft, is its arrowhead or one of its barbs... */
+  double max_barb_widths = 30;
+  /** ...when it comes within this many stroke widths of one of the shaft's ends. */
+  double barb_gap_widths = 8;
+  /** An old shape is a known region's when their boxes overlap by at least this (intersection over union). */
+  double min_known_shape_overlap = 0.5;
   /** Less new ink than this in total is NoChange. */
   int min_new_ink_pixels = 150;
   /** A paper cell whose brightness moved by more than this fraction counts as changed... */

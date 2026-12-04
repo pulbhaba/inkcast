@@ -22,8 +22,15 @@ Box box_of(const image::PixelBox& box) {
           .height = static_cast<double>(box.height)};
 }
 
-/** What the region's own new ink is; unknown when the mask doesn't cover the region. */
-sketch::Recognition read(const sketch::Recogniser& recogniser, const image::Mask& new_ink, const image::PixelBox& box) {
+/**
+ * What the region's own new ink is: its split ink when it has some, else its box cut from the page's
+ * new ink. Unknown when neither covers the region.
+ */
+sketch::Recognition read(const sketch::Recogniser& recogniser, const image::Mask& new_ink, const ink::Region& region) {
+  const auto& box = region.box;
+  if (!region.ink.bits.empty() && region.ink.width == box.width && region.ink.height == box.height) {
+    return recogniser.recognise({.width = box.width, .height = box.height, .bits = region.ink.bits});
+  }
   if (box.width <= 0 || box.height <= 0 || box.x < 0 || box.y < 0 || box.right() > new_ink.width ||
       box.bottom() > new_ink.height) {
     return {};
@@ -86,7 +93,7 @@ std::vector<AiAction> LocalInterpreter::interpret(const InterpretInput& input) {
     std::visit([&joinables](const auto& o) { joinables.push_back({ObjectEnd{o.id}, o.box}); }, object);
   }
   for (const auto& region : input.regions) {
-    found.push_back(read(recogniser_, input.new_ink, region.box));
+    found.push_back(read(recogniser_, input.new_ink, region));
     if (shape_kind(found.back().kind)) {
       joinables.push_back({RegionEnd{region_id(region)}, box_of(region.box)});
     }

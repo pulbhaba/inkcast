@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstdlib>
 #include <variant>
 #include <vector>
 
@@ -39,6 +41,7 @@ TEST_CASE("a drawn rectangle is one new region, and a label in it a new region i
   REQUIRE(label.size() == 1);
   CHECK(label[0].number == 2);
   CHECK(contains(known[0].box, label[0].box));
+  CHECK(label[0].inside_of == 1);  // the rectangle drawn in the frame before
 }
 
 TEST_CASE("a hand over the page and a lighting change are skipped, not read as ink") {
@@ -94,4 +97,78 @@ TEST_CASE("a whole diagram at once is a region per shape, arrow and word, and in
   CHECK(contains({349, 99, 202, 182}, regions[1].box));  // numbered top to bottom, then left to right
   CHECK(contains({267, 188, 76, 5}, regions[2].box));
   CHECK(contains({99, 399, 82, 32}, regions[3].box));
+}
+
+namespace {
+
+/** Inks a straight stroke from (x0, y0) to (x1, y1), 3 px thick. */
+void stroke(inkcast::image::Mask& mask, int x0, int y0, int x1, int y1) {
+  const int steps = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+  for (int s = 0; s <= steps; ++s) {
+    const int x = x0 + (x1 - x0) * s / steps;
+    const int y = y0 + (y1 - y0) * s / steps;
+    ink(mask, x - 1, y - 1, 3, 3);
+  }
+}
+
+}  // namespace
+
+TEST_CASE("a shape is split from the arrows touching it, and what's inside it is a region inside it") {
+  constexpr int width = 600;
+  constexpr int height = 800;
+  InkMask page{{width, height, inkcast::image::Bytes(width * height, 0)},
+               {.cell_size = 50, .columns = 12, .rows = 16, .brightness = std::vector<std::uint8_t>(12 * 16, 200)}};
+  outline(page.ink, 60, 100, 200, 180);  // a box...
+  stroke(page.ink, 258, 190, 420, 190);  // ...an arrow leaving it...
+  stroke(page.ink, 420, 190, 405, 178);
+  stroke(page.ink, 420, 190, 405, 202);
+  stroke(page.ink, 160, 420, 160, 282);  // ...an arrow drawn up to it, its tip on the outline...
+  stroke(page.ink, 160, 282, 150, 297);
+  stroke(page.ink, 160, 282, 170, 297);
+  outline(page.ink, 120, 150, 40, 50);   // ...a ring with a digit in it, inside the box...
+  ink(page.ink, 139, 165, 3, 20);
+  stroke(page.ink, 50, 600, 250, 600);   // ...and a long line broken by a small gap
+  stroke(page.ink, 262, 600, 450, 600);
+
+  const auto change = RegionDiff{}.new_regions(without_ink(page), page, {});
+  REQUIRE(std::holds_alternative<NewRegions>(change));
+  const auto& found = std::get<NewRegions>(change);
+  const auto& regions = found.regions;
+  REQUIRE(regions.size() == 5);
+  CHECK(contains({55, 95, 212, 192}, regions[0].box));  // the box, with the stubs of arrows touching it
+  CHECK(regions[1].box.x >= 119);                       // the ring with its digit, inside the box
+  CHECK(contains({119, 149, 42, 52}, regions[1].box));
+  CHECK(regions[1].inside_of == regions[0].number);
+  CHECK(regions[2].box.x >= 255);                       // the arrow leaving the box, head and all
+  CHECK(contains({255, 175, 168, 30}, regions[2].box));
+  CHECK(regions[2].box.right() >= 420);
+  CHECK(regions[3].box.y >= 270);                       // the arrow drawn up to it keeps its head
+  CHECK(contains({147, 270, 26, 152}, regions[3].box));
+  CHECK(regions[3].box.y <= 284);
+  CHECK(regions[4].box.x <= 50);                        // the broken line is one region
+  CHECK(regions[4].box.right() >= 450);
+  CHECK_FALSE(regions[0].inside_of.has_value());
+  CHECK_FALSE(regions[2].inside_of.has_value());
+
+  // Every new ink pixel is in exactly one region's ink.
+  int total = 0;
+  inkcast::image::Bytes seen(found.new_ink.bits.size(), 0);
+  for (const auto& region : regions) {
+    REQUIRE(region.ink.width == region.box.width);
+    REQUIRE(region.ink.height == region.box.height);
+    int count = 0;
+    for (int y = 0; y < region.box.height; ++y) {
+      for (int x = 0; x < region.box.width; ++x) {
+        if (region.ink.bits[inkcast::image::pixel_index(x, y, region.box.width)] != 0) {
+          auto& pixel = seen[inkcast::image::pixel_index(region.box.x + x, region.box.y + y, width)];
+          CHECK(pixel == 0);
+          pixel = 1;
+          ++count;
+        }
+      }
+    }
+    CHECK(count == region.pixel_count);
+    total += count;
+  }
+  CHECK(total == found.new_ink_pixels);
 }

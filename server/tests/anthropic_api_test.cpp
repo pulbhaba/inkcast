@@ -111,6 +111,15 @@ TEST_CASE("a region inside a shape on the board says so, so a label isn't taken 
   CHECK(text.find("region 5: 30, 30, 40, 20, inside existing ellipse obj-2\n") != std::string::npos);
 }
 
+TEST_CASE("a region inside a shape of this frame or an earlier one says which") {
+  auto input = sample_input();
+  input.regions.push_back({.number = 5, .box = {130, 90, 40, 20}, .pixel_count = 200, .ink = {}, .inside_of = 4});
+  input.regions.push_back({.number = 6, .box = {600, 600, 40, 20}, .pixel_count = 200, .ink = {}, .inside_of = 2});
+  const auto text = interpret::describe_frame(input);
+  CHECK(text.find("region 5: 130, 90, 40, 20, inside region 4\n") != std::string::npos);
+  CHECK(text.find("region 6: 600, 600, 40, 20, inside region 2 from an earlier frame\n") != std::string::npos);
+}
+
 TEST_CASE("the effort is low unless another is given") {
   const interpret::AnthropicApi thorough{"sk-test", "claude-haiku-5-5", "high"};
   CHECK(Json::parse(thorough.request(sample_input()).body)["output_config"]["effort"] == "high");

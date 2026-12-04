@@ -49,6 +49,7 @@ add_library(inkcast_core STATIC
   src/http/websockets.cpp
   src/image/codec.cpp
   src/image/components.cpp
+  src/ink/drawing_split.cpp
   src/ink/ink_extractor.cpp
   src/ink/marked_image.cpp
   src/ink/region_diff.cpp
@@ -114,6 +115,7 @@ add_executable(inkcast_tests
   tests/openai_chat_api_test.cpp
   tests/providers_test.cpp
   tests/region_diff_test.cpp
+  tests/region_split_test.cpp
   tests/session_test.cpp
   tests/stroke_tracing_test.cpp
   tests/protocol_examples_test.cpp)

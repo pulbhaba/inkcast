@@ -59,7 +59,10 @@ FrameResult FramePipeline::run(std::span<const std::uint8_t> jpeg, const PageMem
   const double interpreting_ms = ms_since(asked);
   auto plan = planner.plan(actions, found->regions, board);
   PageMemory next{.accepted = std::move(mask), .known = memory.known};
-  next.known.insert(next.known.end(), found->regions.begin(), found->regions.end());
+  // Memory keeps regions for numbering and for what they're inside, not their ink, so it doesn't grow.
+  for (const auto& region : found->regions) {
+    next.known.push_back({region.number, region.box, region.pixel_count, {}, region.inside_of});
+  }
   return {.outcome = Planned{.regions = found->regions, .marked_jpeg = std::move(marked), .plan = std::move(plan)},
           .memory = std::move(next), .image_processing_ms = image_processing_ms, .interpreting_ms = interpreting_ms};
 }

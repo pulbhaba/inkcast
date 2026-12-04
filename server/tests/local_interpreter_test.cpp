@@ -134,3 +134,30 @@ TEST_CASE("a double-headed arrow and ink that is no shape stay ink") {
   CHECK(std::holds_alternative<protocol::UncertainInkAction>(actions[0]));
   CHECK(std::holds_alternative<protocol::UncertainInkAction>(actions[1]));
 }
+
+TEST_CASE("a region's own split ink is read, not its box cut from the page, so overlapping boxes don't mix") {
+  // A rectangle with a label inside it: the label's box lies in the rectangle's, and the
+  // rectangle's box holds the label's ink too.
+  image::Mask page{400, 300, image::Bytes(400 * 300, 0)};
+  image::Mask outline_only{400, 300, image::Bytes(400 * 300, 0)};
+  const auto box = draw(outline_only, {{50, 50}, {300, 52}, {301, 230}, {49, 229}, {50, 46}}, 2.5);
+  draw(page, {{50, 50}, {300, 52}, {301, 230}, {49, 229}, {50, 46}}, 2.5);
+  const auto label = draw(page, {{120, 120}, {150, 160}, {180, 120}, {210, 160}}, 2);
+  image::Mask own{box.width, box.height, image::Bytes(static_cast<std::size_t>(box.width) * box.height, 0)};
+  for (int y = 0; y < box.height; ++y) {
+    for (int x = 0; x < box.width; ++x) {
+      own.bits[image::pixel_index(x, y, box.width)] = outline_only.bits[image::pixel_index(box.x + x, box.y + y, 400)];
+    }
+  }
+  interpret::LocalInterpreter interpreter;
+  const std::vector<ink::Region> cut{{1, box, 0, {}, {}}};
+  const auto mixed = interpreter.interpret({.marked_jpeg = {}, .regions = cut, .new_ink = page, .board = {}});
+  REQUIRE(mixed.size() == 1);
+  CHECK(std::holds_alternative<protocol::UncertainInkAction>(mixed[0]));  // the label spoils the cut box
+
+  const std::vector<ink::Region> split{{1, box, 0, own, {}}, {2, label, 0, {}, 1}};
+  const auto actions = interpreter.interpret({.marked_jpeg = {}, .regions = split, .new_ink = page, .board = {}});
+  REQUIRE(actions.size() == 2);
+  REQUIRE(std::holds_alternative<protocol::ShapeAction>(actions[0]));
+  CHECK(std::get<protocol::ShapeAction>(actions[0]).kind == protocol::ShapeKind::rectangle);
+}

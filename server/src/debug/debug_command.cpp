@@ -128,7 +128,11 @@ std::string describe(const ink::RegionChange& change) {
                    out << found.regions.size() << " new region(s), " << found.new_ink_pixels << " px of new ink:";
                    for (const auto& region : found.regions) {
                      out << " #" << region.number << " at " << region.box.x << ',' << region.box.y << ' '
-                         << region.box.width << 'x' << region.box.height << " (" << region.pixel_count << " px)";
+                         << region.box.width << 'x' << region.box.height << " (" << region.pixel_count << " px";
+                     if (region.inside_of) {
+                       out << ", inside #" << *region.inside_of;
+                     }
+                     out << ')';
                    }
                  },
                  [&out](const ink::NoChange& none) { out << "no change (" << none.new_ink_pixels << " px of new ink)"; },
@@ -193,7 +197,9 @@ int run_debug(const DebugOptions& options) {
     // lighting drift doesn't build up into a "lighting changed" skip; a disturbed page changes nothing.
     std::visit(Overloaded{
                    [&](const ink::NewRegions& regions) {
-                     known.insert(known.end(), regions.regions.begin(), regions.regions.end());
+                     for (const auto& region : regions.regions) {
+                       known.push_back({region.number, region.box, region.pixel_count, {}, region.inside_of});
+                     }
                      accepted = std::move(mask);
                    },
                    [&](const ink::NoChange&) { accepted = ink::InkMask{previous.ink, std::move(mask.paper)}; },

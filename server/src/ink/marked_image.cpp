@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "image/codec.hpp"
 
@@ -93,14 +94,31 @@ void outline(RgbImage& image, const PixelBox& box, int thickness, Rgb color) {
   fill(image, {box.right() - thickness, box.y, thickness, box.height}, color);
 }
 
-/** Draws the region number in a filled tag on the box's top-left corner, above the box where there's room. */
-void number_tag(RgbImage& image, const PixelBox& box, int number) {
+bool overlaps(const PixelBox& a, const PixelBox& b) {
+  return a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+}
+
+/**
+ * Draws the region number in a filled tag on one of the box's corners: above its top-left where
+ * there's room, else the first corner whose tag covers no tag drawn before, since boxes may overlap.
+ */
+void number_tag(RgbImage& image, const PixelBox& box, int number, std::vector<PixelBox>& placed) {
   const std::string digits = std::to_string(number);
   const int digit_advance = (glyph_width + 1) * font_scale;
   const int width = static_cast<int>(digits.size()) * digit_advance - font_scale + 2 * label_padding;
   const int height = glyph_height * font_scale + 2 * label_padding;
-  const int top = box.y - height >= 0 ? box.y - height : box.y;
-  const PixelBox tag{std::clamp(box.x, 0, std::max(0, image.width - width)), top, width, height};
+  const auto at = [&](int x, int y) {
+    return PixelBox{std::clamp(x, 0, std::max(0, image.width - width)),
+                    std::clamp(y, 0, std::max(0, image.height - height)), width, height};
+  };
+  const std::array<PixelBox, 5> corners{
+      at(box.x, box.y - height >= 0 ? box.y - height : box.y), at(box.x, box.y), at(box.right() - width, box.y - height),
+      at(box.x, box.bottom()), at(box.right() - width, box.bottom())};
+  const auto free = std::ranges::find_if(corners, [&placed](const PixelBox& corner) {
+    return std::ranges::none_of(placed, [&corner](const PixelBox& other) { return overlaps(corner, other); });
+  });
+  const PixelBox tag = free != corners.end() ? *free : corners.front();
+  placed.push_back(tag);
   fill(image, tag, mark_color);
   for (std::size_t i = 0; i < digits.size(); ++i) {
     const auto& glyph = digit_glyphs[static_cast<std::size_t>(digits[i] - '0')];
@@ -122,14 +140,19 @@ image::Bytes MarkedImage::render(const RgbImage& page, std::span<const Region> r
   const double scale = static_cast<double>(long_side) / std::max(page.width, page.height);
   RgbImage marked = resize(page, static_cast<int>(std::lround(page.width * scale)),
                            static_cast<int>(std::lround(page.height * scale)));
+  std::vector<PixelBox> boxes;
   for (const auto& region : regions) {
     const int left = static_cast<int>(std::floor(region.box.x * scale)) - box_padding - outline_thickness;
     const int top = static_cast<int>(std::floor(region.box.y * scale)) - box_padding - outline_thickness;
     const int right = static_cast<int>(std::ceil(region.box.right() * scale)) + box_padding + outline_thickness;
     const int bottom = static_cast<int>(std::ceil(region.box.bottom() * scale)) + box_padding + outline_thickness;
-    const PixelBox box{left, top, right - left, bottom - top};
-    outline(marked, box, outline_thickness, mark_color);
-    number_tag(marked, box, region.number);
+    boxes.push_back({left, top, right - left, bottom - top});
+    outline(marked, boxes.back(), outline_thickness, mark_color);
+  }
+  // Tags go on after every outline, so no outline crosses a number.
+  std::vector<PixelBox> placed;
+  for (std::size_t i = 0; i < regions.size(); ++i) {
+    number_tag(marked, boxes[i], regions[i].number, placed);
   }
   return image::encode_jpeg(marked);
 }

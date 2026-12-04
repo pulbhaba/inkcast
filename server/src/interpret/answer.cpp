@@ -121,6 +121,12 @@ std::string describe_frame(const InterpretInput& input) {
             std::to_string(region.box.y) + ", " + std::to_string(region.box.width) + ", " +
             std::to_string(region.box.height);
     // Where things are is code's job: saying so helps a model tell a label from a new shape.
+    if (region.inside_of) {
+      // A region of an earlier frame is named in the regionIds of the board object drawn from it.
+      const bool this_frame =
+          std::ranges::any_of(input.regions, [&](const ink::Region& r) { return r.number == *region.inside_of; });
+      text += ", inside region " + std::to_string(*region.inside_of) + (this_frame ? "" : " from an earlier frame");
+    }
     if (const auto around = shapes_around(region.box, input.board); !around.empty()) {
       text += ", inside existing " + std::string(kind_name(around.front()->kind)) + " " + around.front()->id.value;
       if (!around.front()->text) {
