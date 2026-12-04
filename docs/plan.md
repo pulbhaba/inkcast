@@ -6,7 +6,7 @@ Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a h
 
 - **Repo / branch:** `~/projects/inkcast`, `main`, public on GitHub (`pulbhaba/inkcast`).
 - **Licence:** AGPL-3.0.
-- **Status:** version 1.0.0 released 2026-12-03, after the user tested the macOS package on a MacBook; v0.1.0 was a preview pre-release.
+- **Status:** version 1.1.0 released 2026-12-04: drawings split on real pages, more shapes, `--collect` and `/label`, and capture apps that send a page soon after the pen lifts. Version 1.0.0 was released 2026-12-03, after the user tested the macOS package on a MacBook; v0.1.0 was a preview pre-release.
 
 ---
 
@@ -17,7 +17,7 @@ Revised 2026-12-03: server moved from Node to C++. Revised again 2026-12-03: a h
 - **Version 1 ships without milestone 5.** Plain `ws://` on a trusted network, with no pairing, TLS or QR code, is how the user expects version 1 to work. Over a tailnet, `tailscale serve` adds HTTPS.
 - **Version 2:** board snapshots in `~/.inkcast/sessions/`, the browser's camera view of the last frame, the web favicon, milestone 5, and better reading without a model (milestones 8 and 9, see Version 2: local recognition).
 - **Version 1.0.0:** the user tested the macOS package on a MacBook and released it on 2026-12-03.
-- **Milestones 8 and 9 built, 2026-12-04, not yet released:** strokes recovered from ink, ink split into drawings with an "inside of" link, triangles, pentagons, hexagons, stars and curved or elbow connectors, `--collect` and a labelling page. Results and limits are under Version 2: local recognition.
+- **Milestones 8 and 9 built, released in 1.1.0 on 2026-12-04:** strokes recovered from ink, ink split into drawings with an "inside of" link, triangles, pentagons, hexagons, stars and curved or elbow connectors, `--collect` and a labelling page. Results and limits are under Version 2: local recognition.
 
 ---
 
