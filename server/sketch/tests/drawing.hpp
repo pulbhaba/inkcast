@@ -201,4 +201,16 @@ inline Path hand_path(const std::vector<Point>& points, Random& random, const Ha
   return path;
 }
 
+/** Two barbs of `head` pixels at `tip`, swept back by `spread` degrees from the direction it was reached from, `from`. */
+inline std::vector<Path> hand_barbs(Point tip, Point from, double head, double spread, Random& random, const Hand& hand) {
+  const double length = std::hypot(from.x - tip.x, from.y - tip.y);
+  const Point back{(from.x - tip.x) / length * head, (from.y - tip.y) / length * head};
+  std::vector<Path> barbs;
+  for (const double side : {spread, -spread}) {
+    const Point end = turned({tip.x + back.x, tip.y + back.y}, tip, side + random.symmetric(4));
+    barbs.push_back(hand_line(tip, end, random, {.wave = 0.5, .jitter = hand.jitter, .overshoot = 1}));
+  }
+  return barbs;
+}
+
 }  // namespace inkcast::sketch::test

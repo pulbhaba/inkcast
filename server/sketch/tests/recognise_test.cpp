@@ -150,7 +150,7 @@ TEST_CASE("a double-headed arrow has a head at each end") {
   CHECK((diagonal.head_at_start && diagonal.head_at_end));
 }
 
-TEST_CASE("handwriting, scribbles, curves and crowded ink are unknown") {
+TEST_CASE("handwriting, scribbles, curves bending far and crowded ink are unknown") {
   Random random(7);
   SUBCASE("a joined-up word") {
     Path word;
@@ -179,9 +179,9 @@ TEST_CASE("handwriting, scribbles, curves and crowded ink are unknown") {
     }
     CHECK(name(recognise(drawn(400, 100, {zigzag}, 2)).kind) == "unknown");
   }
-  SUBCASE("a half circle and a shallow arc") {
+  SUBCASE("a half circle, though a shallow arc is a curve") {
     CHECK(name(recognise(drawn(400, 240, {hand_arc({200, 30}, 170, 170, 0, 180, random, {})}, 2)).kind) == "unknown");
-    CHECK(name(recognise(drawn(400, 200, {hand_arc({200, 400}, 360, 360, 240, 60, random, {.wave = 1})}, 2)).kind) == "unknown");
+    CHECK(name(recognise(drawn(400, 200, {hand_arc({200, 400}, 360, 360, 240, 60, random, {.wave = 1})}, 2)).kind) == "curve");
   }
   SUBCASE("a curved arrow") {
     auto strokes = hand_arrow({300, 40}, {40, 40}, 25, 30, false, random, {});
@@ -419,4 +419,121 @@ TEST_CASE("rectangles and ellipses turned further than the tilt allows are never
     read += found.kind == Kind::unknown ? 0 : 1;
   }
   MESSAGE(read, " of 60 read as an upright kind");
+}
+
+TEST_CASE("curves bending one way are curves, with any heads at their ends") {
+  int unknown = 0;
+  for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+    Random random(seed);
+    const auto heads = seed % 3;  // none, at the end, or at both ends
+    const double bend = heads == 0 ? 32 + random.next() * 26 : 32 + random.next() * 70;
+    const double chord = 120 + random.next() * 300;
+    const double r = chord / 2 / std::sin(bend / 2 * std::numbers::pi / 180);
+    const double facing = random.next() * 360;
+    const Point centre{250 - r * std::cos(facing * std::numbers::pi / 180), 250 - r * std::sin(facing * std::numbers::pi / 180)};
+    // The arc is centred on `facing`, its middle nearest the canvas's centre.
+    auto stroke = hand_arc(centre, r, r, facing - bend / 2, bend, random, {.wave = 1 + chord / 300});
+    std::vector<Path> strokes{stroke};
+    const double head = 16 + random.next() * 14;
+    if (heads >= 1) {
+      const auto barbs = hand_barbs(stroke.back(), stroke[stroke.size() - 3], head, 30, random, {});
+      strokes.insert(strokes.end(), barbs.begin(), barbs.end());
+    }
+    if (heads == 2) {
+      const auto barbs = hand_barbs(stroke.front(), stroke[2], head, 30, random, {});
+      strokes.insert(strokes.end(), barbs.begin(), barbs.end());
+    }
+    INFO("seed ", seed, ", bend ", bend, ", chord ", chord, ", heads ", heads);
+    const auto found = recognise(drawn(500, 500, strokes, radius_for(seed)));
+    if (found.kind == Kind::unknown) {
+      ++unknown;
+      continue;
+    }
+    REQUIRE(name(found.kind) == "curve");
+    REQUIRE(found.path.size() == 5);
+    const bool forwards = distance(found.start, stroke.front()) < distance(found.start, stroke.back());
+    CHECK(distance(forwards ? found.start : found.end, stroke.front()) < 14);
+    CHECK(distance(forwards ? found.end : found.start, stroke.back()) < 14);
+    const Point middle{centre.x + r * std::cos(facing * std::numbers::pi / 180), centre.y + r * std::sin(facing * std::numbers::pi / 180)};
+    CHECK(distance(found.path[2], middle) < 10);
+    CHECK(static_cast<std::uint64_t>(found.head_at_start) + static_cast<std::uint64_t>(found.head_at_end) == heads);
+    if (heads == 1) {
+      CHECK((forwards ? found.head_at_end : found.head_at_start));
+    }
+  }
+  MESSAGE(unknown, " of 60 unknown");
+  CHECK(unknown <= 4);
+}
+
+TEST_CASE("elbows with one or two right-angled corners are elbows, with any heads at their ends") {
+  int unknown = 0;
+  for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+    Random random(seed);
+    const auto heads = seed % 3;
+    const bool two_corners = seed % 2 == 0;
+    const double across = (100 + random.next() * 300) * (random.next() < 0.5 ? -1 : 1);
+    const double down = (80 + random.next() * 300) * (random.next() < 0.5 ? -1 : 1);
+    const bool first_across = random.next() < 0.5;
+    const Point from{250 - across / 2, 250 - down / 2};
+    const Point to{250 + across / 2, 250 + down / 2};
+    std::vector<Point> corners{from};
+    if (two_corners) {
+      const double t = 0.3 + random.next() * 0.4;
+      corners.push_back(first_across ? Point{from.x + across * t, from.y} : Point{from.x, from.y + down * t});
+      corners.push_back(first_across ? Point{from.x + across * t, to.y} : Point{to.x, from.y + down * t});
+    } else {
+      corners.push_back(first_across ? Point{to.x, from.y} : Point{from.x, to.y});
+    }
+    corners.push_back(to);
+    const auto stroke = hand_path(corners, random, {.wave = 1 + std::abs(across + down) / 400, .jitter = 0.6});
+    std::vector<Path> strokes{stroke};
+    const double head = 16 + random.next() * 14;
+    if (heads >= 1) {
+      const auto barbs = hand_barbs(to, corners[corners.size() - 2], head, 25 + random.next() * 15, random, {});
+      strokes.insert(strokes.end(), barbs.begin(), barbs.end());
+    }
+    if (heads == 2) {
+      const auto barbs = hand_barbs(from, corners[1], head, 25 + random.next() * 15, random, {});
+      strokes.insert(strokes.end(), barbs.begin(), barbs.end());
+    }
+    INFO("seed ", seed, ", corners ", corners.size() - 2, ", heads ", heads, ", across ", across, ", down ", down);
+    const auto found = recognise(drawn(500, 500, strokes, radius_for(seed)));
+    if (found.kind == Kind::unknown) {
+      ++unknown;
+      continue;
+    }
+    REQUIRE(name(found.kind) == "elbow");
+    CHECK(found.path.size() == corners.size());
+    const bool forwards = distance(found.start, from) < distance(found.start, to);
+    CHECK(distance(forwards ? found.start : found.end, from) < 14);
+    CHECK(distance(forwards ? found.end : found.start, to) < 14);
+    CHECK(static_cast<std::uint64_t>(found.head_at_start) + static_cast<std::uint64_t>(found.head_at_end) == heads);
+    if (heads == 1) {
+      CHECK((forwards ? found.head_at_end : found.head_at_start));
+    }
+  }
+  MESSAGE(unknown, " of 60 unknown");
+  CHECK(unknown <= 4);
+}
+
+TEST_CASE("strokes that bend both ways, or sharply off the axes, are unknown") {
+  Random random(17);
+  SUBCASE("an S") {
+    auto s = hand_arc({140, 120}, 90, 90, 90, 90, random, {.wave = 1});
+    const auto second = hand_arc({320, 120}, 90, 90, 180, -90, random, {.wave = 1});
+    s.insert(s.end(), second.begin(), second.end());
+    CHECK(name(recognise(drawn(460, 260, {s}, 2)).kind) == "unknown");
+  }
+  SUBCASE("a sharp bend that isn't a right angle") {
+    CHECK(name(recognise(drawn(400, 300, {hand_path({{20, 280}, {200, 20}, {380, 280}}, random, {.wave = 1})}, 2)).kind) ==
+          "unknown");
+  }
+  SUBCASE("a right angle on a slant") {
+    CHECK(name(recognise(drawn(400, 400, {hand_path({{20, 200}, {200, 20}, {380, 200}}, random, {.wave = 1})}, 2)).kind) ==
+          "unknown");
+  }
+  SUBCASE("a staircase of three corners") {
+    const std::vector<Point> steps{{20, 20}, {140, 20}, {140, 140}, {260, 140}, {260, 260}};
+    CHECK(name(recognise(drawn(300, 300, {hand_path(steps, random, {.wave = 1})}, 2)).kind) == "unknown");
+  }
 }

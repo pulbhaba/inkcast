@@ -1,6 +1,6 @@
 # sketch
 
-Recognises one hand-drawn rectangle, ellipse, diamond, triangle, pentagon, hexagon, star, straight line or arrow in a bitmap of pencil strokes, and recovers the pen strokes in a bitmap of ink. The server uses it to read simple shapes when there is no model to ask. It is standard C++20 with no dependencies (doctest only for its tests) and includes nothing from the server.
+Recognises one hand-drawn rectangle, ellipse, diamond, triangle, pentagon, hexagon, star, straight line, arrow, curve or elbow in a bitmap of pencil strokes, and recovers the pen strokes in a bitmap of ink. The server uses it to read simple shapes when there is no model to ask. It is standard C++20 with no dependencies (doctest only for its tests) and includes nothing from the server.
 
 ## API
 
@@ -11,9 +11,10 @@ using namespace inkcast::sketch;
 
 std::vector<std::uint8_t> bits = ...;  // width * height bytes, row by row; nonzero is ink
 const Recognition found = Recogniser{}.recognise({.width = width, .height = height, .bits = bits});
-// found.kind: rectangle, ellipse, diamond, triangle, pentagon, hexagon, star, line, arrow or unknown
-// found.start, found.end: a line's or arrow's ends, in the bitmap's pixels
-// found.head_at_start, found.head_at_end: which ends of an arrow carry a head
+// found.kind: rectangle, ellipse, diamond, triangle, pentagon, hexagon, star, line, arrow, curve, elbow or unknown
+// found.start, found.end: an open stroke's ends, in the bitmap's pixels
+// found.head_at_start, found.head_at_end: which ends of an arrow, a curve or an elbow carry a head
+// found.path: a curve's five points or an elbow's ends and corners, in the bitmap's pixels
 // found.centre, found.width, found.height: a closed shape's centre and its size before it is turned
 // found.rotation_degrees: how far a closed shape is turned clockwise about its centre
 // found.fit: how well the ink matches the kind, 0 to 1
@@ -32,11 +33,12 @@ const Tracing tracing = Tracer{}.trace({.width = width, .height = height, .bits 
 
 ## How it works
 
-1. **Scale.** A bitmap over 200 px on its longer side is read in square cells (a cell is ink when any of its pixels is), which keeps a region to a few tens of milliseconds. Lines and arrows go back to the full pixels for step 5.
+1. **Scale.** A bitmap over 200 px on its longer side is read in square cells (a cell is ink when any of its pixels is), which keeps a region to a few tens of milliseconds. Open strokes go back to the full pixels for steps 5 and 6.
 2. **One drawing.** The ink is thickened by a disc (a chamfer distance transform) wide enough to bridge gaps of 10% of its mean side, so strokes that don't quite meet at a corner, or a shape that doesn't quite close, become one piece. A second piece holding more than a speck of ink (twice the stroke width squared) is writing or another drawing: `unknown`. The stroke width is twice the ink's area over its edge pixels.
 3. **Closed or open.** Paper the thickened ink encloses is a hole. With no hole the ink is an open stroke. A second sizeable hole (a divided box, a figure eight, a star drawn as a pentagram) can only be a star: everything the paper around the ink doesn't reach, the strokes too, is fitted as in step 4, and anything but a star is `unknown`. Otherwise the hole is grown back over the paper to the ink, never across ink or into the paper around the shape, which gives the shape's inside, free of overshooting corners. An inside under a fifth of the ink's box (the middle of a pentagram) is tried as a crossed star, and is an open stroke otherwise.
 4. **Closed shapes.** Each kind is fitted to the inside's turned bounding box and scored by intersection over union with the inside: a rectangle, an ellipse and a diamond for each turn from −10° to 10°, and a triangle, pentagon, hexagon and star for each turn through the angle that brings it back to itself (360°, 72°, 60° and 72°), every 3° (4° for the triangle) and then to the degree. Their outlines (`outline`) are an isosceles triangle with its apex up, a regular pentagon and star point up and a regular hexagon with a flat top, each stretched to the box, so a squashed one fits too. A triangle, pentagon or hexagon must score at least 0.8 and a star 0.7 (its narrow points lose most to the pen's width), and each must beat every other kind by 0.05, including a rectangle, ellipse or diamond turned any way, so a tilted box or ellipse is never read as a polygon. Otherwise the chosen kind must score at least 0.82, at least as well as every polygon, and a diamond or an ellipse must beat the other upright kinds by 0.08. Rectangles and ellipses are told apart by how much of the box's corners (each 0.3 of the sides) the inside fills: a rectangle fills at least 35% even when its sides bow, an ellipse at most 15%; a rounded square in between is `unknown`. Then no more than a speck of ink may lie well inside the fitted shape (writing in a box) or well outside it (something drawn on). The shape's centre, size and turn are reported in the bitmap's pixels, sized to the middle of its stroke.
-5. **Open strokes.** The two furthest-apart pixels, found on the convex hull, are the ends, and the shaft runs between them. The middle 40% of the stroke must stay within its width plus 2.5% of the length of the shaft, which rules out curves, zigzags and handwriting; ink off the shaft in the middle is `unknown`. Near each end, ink that leaves the shaft at more than about 12° is a barb. An end with no barbs is plain; an arrowhead has one barb on each side, each a short straight stroke from the end swept back between about 15° and 75°, the two about the same size. Anything else at an end, such as a hook, is `unknown`.
+5. **Straight strokes.** The two furthest-apart pixels, found on the convex hull, are the ends, and the shaft runs between them. The middle 40% of the stroke must stay within its width plus 2.5% of the length of the shaft; a stroke that strays is tried as a bent one (step 6), and ink off the shaft in the middle is `unknown`. Near each end, ink that leaves the shaft at more than about 12° is a barb. An end with no barbs is plain; an arrowhead has one barb on each side, each a short straight stroke from the end swept back between about 15° and 75°, the two about the same size. Anything else at an end, such as a hook, is `unknown`.
+6. **Bent strokes.** The stroke's centre line is the longest stroke `Tracer` finds. A sharp hook back at an end, a barb the tracer carried on from the shaft, is cut off, and each end runs on as far as the ink does straight ahead. Ink more than the pen's width off the line must lie near an end, where it is read as an arrowhead as in step 5, measured from the line's direction there. An **elbow** is two or three straight legs (Douglas-Peucker corners, within the pen's width plus 3% of the length), each leaning no more than 15° off the bitmap's axes, at least three widths and 5% of the length long, and turning from across to down at each corner. A **curve** bends one way only, by 25° to 65° from end to end (from its sagitta), or up to 120° when it carries a head, and stays within half the pen's width plus 3% of its chord of the circle through its ends and its middle. An open arc bending further is `unknown`, since it can't be told from a shape left open.
 
 ## How tracing works
 
@@ -58,5 +60,5 @@ const Tracing tracing = Tracer{}.trace({.width = width, .height = height, .bits 
 - Rectangles, ellipses and diamonds turned more than 10° are `unknown`, and a square turned 45° is a diamond. A turned triangle, pentagon, hexagon or star is read, but a lopsided one (a right-angled triangle, a pentagon with a long side) fits its outline less well and may be `unknown`. Only five-pointed stars are stars.
 - A hexagon fits an ellipse nearly as well as its own outline, so a small or wobbly one is sometimes `unknown`.
 - Arrowheads must be open barbs; closed or filled triangular heads usually come out `unknown`, and so do heads longer than about a third of a short arrow.
-- Curved and elbow connectors are `unknown`.
+- A curve without a head bending more than 65° is `unknown`, and so is an S-bend, an elbow with three corners or with legs that don't run along the axes, and a connector whose legs were drawn as separate strokes that cross at a corner (the tracer splits them there). A thick pen's small arrowhead at the end of a curve or an elbow is sometimes too blurred to read, and the stroke is `unknown`.
 - The tracer pairs branches by direction alone, so an arrowhead whose tip lies on a circle can carry a barb into the circle's outline and split it. A box whose stroke has a break next to a connector can take the connector into its outline. Small handwriting breaks into many short strokes.

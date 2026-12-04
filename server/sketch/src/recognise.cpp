@@ -428,6 +428,7 @@ Recognition closed_shape(const Recogniser& settings, std::span<const Pixel> ink,
           .end = {},
           .head_at_start = false,
           .head_at_end = false,
+          .path = {},
           .centre = {(best.u * c - best.v * s) * scale + half_cell, (best.u * s + best.v * c) * scale + half_cell},
           .width = 2 * (best.a + to_middle) * scale,
           .height = 2 * (best.b + to_middle) * scale,
@@ -562,6 +563,7 @@ Recognition open_stroke(const Recogniser& settings, std::span<const Pixel> ink, 
           .end = {static_cast<double>(second.x), static_cast<double>(second.y)},
           .head_at_start = start == EndShape::head,
           .head_at_end = end == EndShape::head,
+          .path = {},
           .centre = {},
           .width = 0,
           .height = 0,
@@ -569,7 +571,288 @@ Recognition open_stroke(const Recogniser& settings, std::span<const Pixel> ink, 
           .fit = std::clamp(1 - (spread - width / 2) / length, 0.0, 1.0)};
 }
 
-/** The bitmap's pixels in the stroke's cells, read as an open stroke. */
+// Curves and elbows -----------------------------------------------------------------------------
+
+double distance(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+double length_of(std::span<const Point> path) {
+  double length = 0;
+  for (std::size_t i = 1; i < path.size(); ++i) {
+    length += distance(path[i - 1], path[i]);
+  }
+  return length;
+}
+
+/** The point `along` pixels along the path from its start. */
+Point at_length(std::span<const Point> path, double along) {
+  for (std::size_t i = 1; i < path.size(); ++i) {
+    const double step = distance(path[i - 1], path[i]);
+    if (along <= step && step > 0) {
+      const double t = along / step;
+      return {path[i - 1].x + (path[i].x - path[i - 1].x) * t, path[i - 1].y + (path[i].y - path[i - 1].y) * t};
+    }
+    along -= step;
+  }
+  return path.back();
+}
+
+double path_distance(Point p, std::span<const Point> path) {
+  double nearest = path.size() == 1 ? distance(p, path[0]) : 1e18;
+  for (std::size_t i = 1; i < path.size(); ++i) {
+    nearest = std::min(nearest, segment_distance(p, path[i - 1], path[i]));
+  }
+  return nearest;
+}
+
+/** The path's corners (Douglas-Peucker): the fewest of its points that keep every point within `tolerance`. */
+std::vector<Point> simplified(std::span<const Point> path, double tolerance) {
+  std::vector<bool> kept(path.size(), false);
+  kept.front() = true;
+  kept.back() = true;
+  std::vector<std::pair<std::size_t, std::size_t>> spans{{0, path.size() - 1}};
+  while (!spans.empty()) {
+    const auto [first, last] = spans.back();
+    spans.pop_back();
+    std::size_t furthest = first;
+    double furthest_distance = tolerance;
+    for (std::size_t i = first + 1; i < last; ++i) {
+      const double d = segment_distance(path[i], path[first], path[last]);
+      if (d > furthest_distance) {
+        furthest_distance = d;
+        furthest = i;
+      }
+    }
+    if (furthest != first) {
+      kept[furthest] = true;
+      spans.emplace_back(first, furthest);
+      spans.emplace_back(furthest, last);
+    }
+  }
+  std::vector<Point> corners;
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    if (kept[i]) {
+      corners.push_back(path[i]);
+    }
+  }
+  return corners;
+}
+
+/** Whether the corners make an elbow: two to three legs, each along an axis and turning a right angle at each corner. */
+bool elbow_legs(const Recogniser& settings, std::span<const Point> corners, double length, double width) {
+  if (corners.size() < 3 || corners.size() > 4) {
+    return false;
+  }
+  const double max_lean = std::tan(settings.max_elbow_lean_degrees * std::numbers::pi / 180);
+  bool previous_across = false;
+  for (std::size_t i = 1; i < corners.size(); ++i) {
+    const double dx = std::abs(corners[i].x - corners[i - 1].x);
+    const double dy = std::abs(corners[i].y - corners[i - 1].y);
+    const bool across = dx >= dy;
+    if (std::hypot(dx, dy) < std::max(3 * width, 0.05 * length) || std::min(dx, dy) > max_lean * std::max(dx, dy) ||
+        (i > 1 && across == previous_across)) {
+      return false;
+    }
+    previous_across = across;
+  }
+  return true;
+}
+
+/** How far the path strays from the circle through its ends and its middle, or -1 when there is no such circle. */
+double off_circle(std::span<const Point> path, Point middle) {
+  const Point a = path.front();
+  const Point b = middle;
+  const Point c = path.back();
+  const double d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+  if (std::abs(d) < 1e-9) {
+    return -1;
+  }
+  const double a2 = a.x * a.x + a.y * a.y;
+  const double b2 = b.x * b.x + b.y * b.y;
+  const double c2 = c.x * c.x + c.y * c.y;
+  const Point centre{(a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d,
+                     (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d};
+  const double radius = distance(a, centre);
+  double worst = 0;
+  for (const auto& p : path) {
+    worst = std::max(worst, std::abs(distance(p, centre) - radius));
+  }
+  return worst;
+}
+
+/**
+ * The ink as one stroke that bends, with or without arrowheads: a curve or an elbow. Its centre line
+ * is traced; ink off the line must be arrowheads at its ends.
+ */
+Recognition bent_stroke(const Recogniser& settings, std::span<const Pixel> ink, double width) {
+  const Bounds box = bounds_of(ink);
+  const Grid grid = grid_of(ink, box, 1);
+  const Tracing tracing = Tracer{}.trace({.width = grid.width, .height = grid.height, .bits = grid.bits});
+  if (tracing.strokes.empty() || tracing.strokes[0].closed || tracing.strokes[0].points.size() < 3) {
+    return {};
+  }
+  std::vector<Point> path;
+  for (const auto& p : tracing.strokes[0].points) {
+    path.push_back({p.x + box.left - 1, p.y + box.top - 1});
+  }
+  // A barb the tracer carried on from the shaft, where the other one was too short to stay a
+  // branch, is a hook back at an end: it is cut off, to be read as a barb. A blunt tip may leave a
+  // second small hook behind the first.
+  const double whole = length_of(path);
+  const auto turn_at = [](Point before, Point corner, Point after) {
+    const double in_x = corner.x - before.x;
+    const double in_y = corner.y - before.y;
+    const double out_x = after.x - corner.x;
+    const double out_y = after.y - corner.y;
+    return std::atan2(std::abs(in_x * out_y - in_y * out_x), in_x * out_x + in_y * out_y) * 180 / std::numbers::pi;
+  };
+  for (int cut = 0; cut < 4; ++cut) {
+    const auto corners = simplified(path, width + 1);
+    const std::size_t n = corners.size();
+    if (n < 3) {
+      break;
+    }
+    const auto index_of = [&path](Point corner) {
+      return std::ranges::find_if(path, [&](const Point& p) { return p.x == corner.x && p.y == corner.y; });
+    };
+    if (turn_at(corners[n - 3], corners[n - 2], corners[n - 1]) > 100 && distance(corners[n - 2], corners[n - 1]) <= 0.3 * whole) {
+      path.erase(index_of(corners[n - 2]) + 1, path.end());
+    } else if (turn_at(corners[2], corners[1], corners[0]) > 100 && distance(corners[1], corners[0]) <= 0.3 * whole) {
+      path.erase(path.begin(), index_of(corners[1]));
+    } else {
+      break;
+    }
+  }
+  if (path.size() < 2) {
+    return {};
+  }
+  // The centre line stops short of the ink's ends, and an arrow's tip is where its barbs start: each
+  // end runs on as far as the ink does straight ahead.
+  const auto run_on = [&](Point end, Point inward) {
+    const double run = std::max(1e-9, distance(end, inward));
+    const Point out{(end.x - inward.x) / run, (end.y - inward.y) / run};
+    double ahead = 0;
+    for (const auto& pixel : ink) {
+      const double dx = pixel.x - end.x;
+      const double dy = pixel.y - end.y;
+      const double along = dx * out.x + dy * out.y;
+      if (along > ahead && along <= 4 * width && std::abs(out.x * dy - out.y * dx) <= width / 2 + 1) {
+        ahead = along;
+      }
+    }
+    return Point{end.x + out.x * ahead, end.y + out.y * ahead};
+  };
+  {
+    const double before = length_of(path);
+    const Point last = run_on(path.back(), at_length(path, std::max(0.0, before - std::min(0.1 * before, 8 * width))));
+    const Point first = run_on(path.front(), at_length(path, std::min(0.1 * before, 8 * width)));
+    path.push_back(last);
+    path.insert(path.begin(), first);
+  }
+  const double length = length_of(path);
+  if (length < std::max(static_cast<double>(settings.min_size), 6 * width)) {
+    return {};
+  }
+  // Ink off the centre line is sorted to the nearer end, where it may be a head; ink off it far from
+  // both ends is something else.
+  const double near = width + 1;
+  const double head_reach = 0.45 * length;
+  std::vector<Pixel> by_start;
+  std::vector<Pixel> by_end;
+  int in_middle = 0;
+  for (const auto& pixel : ink) {
+    const Point p{static_cast<double>(pixel.x), static_cast<double>(pixel.y)};
+    if (path_distance(p, path) <= near) {
+      continue;
+    }
+    const double to_start = distance(p, path.front());
+    const double to_end = distance(p, path.back());
+    if (std::min(to_start, to_end) > head_reach) {
+      ++in_middle;
+    } else {
+      (to_start <= to_end ? by_start : by_end).push_back(pixel);
+    }
+  }
+  if (in_middle > width * width) {
+    return {};
+  }
+  // At each end the stroke runs in from a point a tenth of its length back; a barb is swept back from that.
+  const auto shape_at = [&](Point end, Point inward, const std::vector<Pixel>& stray) {
+    const double run = std::max(1e-9, distance(end, inward));
+    const Point out{(end.x - inward.x) / run, (end.y - inward.y) / run};
+    std::vector<Offset> offsets;
+    for (const auto& pixel : stray) {
+      const double dx = pixel.x - end.x;
+      const double dy = pixel.y - end.y;
+      const Offset offset{-(dx * out.x + dy * out.y), out.x * dy - out.y * dx};
+      if (std::hypot(offset.back, offset.off) >= 1.5 * width) {
+        offsets.push_back(offset);
+      }
+    }
+    return end_shape(offsets, width, length);
+  };
+  const EndShape start = shape_at(path.front(), at_length(path, 0.1 * length), by_start);
+  const EndShape end = shape_at(path.back(), at_length(path, 0.9 * length), by_end);
+  if (start == EndShape::unclear || end == EndShape::unclear) {
+    return {};
+  }
+  const bool headed = start == EndShape::head || end == EndShape::head;
+  Recognition found{.kind = Kind::unknown,
+                    .start = path.front(),
+                    .end = path.back(),
+                    .head_at_start = start == EndShape::head,
+                    .head_at_end = end == EndShape::head,
+                    .path = {},
+                    .centre = {},
+                    .width = 0,
+                    .height = 0,
+                    .rotation_degrees = 0,
+                    .fit = 0};
+  // An elbow: a few straight legs along the axes. The corners keep every point of the line within
+  // the stroke's width and a little wobble.
+  const auto corners = simplified(path, width + 0.03 * length + 1);
+  if (elbow_legs(settings, corners, length, width)) {
+    double worst = 0;
+    for (const auto& p : path) {
+      worst = std::max(worst, path_distance(p, corners));
+    }
+    found.kind = Kind::elbow;
+    found.path = corners;
+    found.fit = std::clamp(1 - worst / length, 0.0, 1.0);
+    return found;
+  }
+  // A curve bends one way, as far as the arc its sagitta gives, and stays near the circle through its
+  // ends and its middle.
+  const double chord = distance(path.front(), path.back());
+  if (chord < 2 * width) {
+    return {};
+  }
+  const Point across{-(path.back().y - path.front().y) / chord, (path.back().x - path.front().x) / chord};
+  double left = 0;
+  double right = 0;
+  for (const auto& p : path) {
+    const double off = (p.x - path.front().x) * across.x + (p.y - path.front().y) * across.y;
+    left = std::max(left, off);
+    right = std::max(right, -off);
+  }
+  const double sagitta = std::max(left, right);
+  const double bend_degrees = 4 * std::atan(2 * sagitta / chord) * 180 / std::numbers::pi;
+  if (std::min(left, right) > std::max(width, 0.2 * sagitta) || bend_degrees < settings.min_curve_degrees ||
+      bend_degrees > (headed ? settings.max_curved_arrow_degrees : settings.max_curve_degrees)) {
+    return {};
+  }
+  const double stray = off_circle(path, at_length(path, length / 2));
+  if (stray < 0 || stray > width / 2 + 0.03 * chord + 2) {
+    return {};
+  }
+  found.kind = Kind::curve;
+  for (int i = 0; i <= 4; ++i) {
+    found.path.push_back(at_length(path, length * i / 4));
+  }
+  found.fit = std::clamp(1 - stray / chord, 0.0, 1.0);
+  return found;
+}
+
+/** The bitmap's pixels in the stroke's cells, read as a straight open stroke or else a bent one. */
 Recognition open_stroke_of(const Recogniser& settings, std::span<const Pixel> stroke, const Bitmap& ink, int scale) {
   const Bounds box = bounds_of(stroke);
   Grid chosen(box.right + 1, box.bottom + 1);
@@ -587,7 +870,9 @@ Recognition open_stroke_of(const Recogniser& settings, std::span<const Pixel> st
   }
   Recogniser unscaled = settings;
   unscaled.min_size = settings.min_size * scale;
-  return open_stroke(unscaled, pixels, raster::stroke_width(grid_of(pixels, bounds_of(pixels), 1)));
+  const double width = raster::stroke_width(grid_of(pixels, bounds_of(pixels), 1));
+  const Recognition straight = open_stroke(unscaled, pixels, width);
+  return straight.kind != Kind::unknown ? straight : bent_stroke(unscaled, pixels, width);
 }
 
 /**
@@ -745,6 +1030,8 @@ std::string_view name(Kind kind) {
     case Kind::hexagon: return "hexagon";
     case Kind::star: return "star";
     case Kind::arrow: return "arrow";
+    case Kind::curve: return "curve";
+    case Kind::elbow: return "elbow";
     case Kind::unknown: break;
   }
   return "unknown";

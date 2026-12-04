@@ -20,18 +20,27 @@ struct Point {
   double y = 0;
 };
 
-/** What a drawing is. The closed shapes are rectangle to star; line and arrow are open strokes. */
-enum class Kind { unknown, rectangle, ellipse, diamond, triangle, pentagon, hexagon, star, line, arrow };
+/**
+ * What a drawing is. The closed shapes are rectangle to star; line, arrow, curve and elbow are
+ * open strokes. A curve bends smoothly one way, like an arc; an elbow runs along the bitmap's axes
+ * with one or two right-angled corners. Curves and elbows may carry arrowheads, as arrows do.
+ */
+enum class Kind { unknown, rectangle, ellipse, diamond, triangle, pentagon, hexagon, star, line, arrow, curve, elbow };
 
 /** What the ink is. Anything the recogniser isn't sure of is `unknown`, never a guess. */
 struct Recognition {
   Kind kind = Kind::unknown;
-  /** For a line or arrow, the ends of its stroke, in the bitmap's pixels; (0, 0) otherwise. */
+  /** For an open stroke (a line, arrow, curve or elbow), the ends of its stroke, in the bitmap's pixels; (0, 0) otherwise. */
   Point start;
   Point end;
-  /** For an arrow, which ends carry a head; at least one does. */
+  /** For an arrow, which ends carry a head, at least one; for a curve or an elbow, which do, if any. */
   bool head_at_start = false;
   bool head_at_end = false;
+  /**
+   * For a curve or an elbow, a few points along the stroke from `start` to `end`, in the bitmap's
+   * pixels: an elbow's ends and corners, or five points evenly along a curve. Empty otherwise.
+   */
+  std::vector<Point> path;
   /**
    * For a closed shape, the shape as fitted to the stroke's centre line: its centre, in the bitmap's
    * pixels, and its size before it is turned. The shape fills that box as `outline` lays it out.
@@ -52,9 +61,9 @@ struct Recognition {
 
 /**
  * Recognises a single hand-drawn rectangle, ellipse, diamond, triangle, pentagon, hexagon, star,
- * straight line or arrow in a bitmap of pencil strokes. Strokes may wobble, corners may be rounded or
- * overshoot, and a closed shape may not quite close. Several separate pieces of ink, ink inside a
- * shape, handwriting, curves and anything else are `unknown`. Rectangles, ellipses and
+ * straight line, arrow, curve or elbow in a bitmap of pencil strokes. Strokes may wobble, corners may
+ * be rounded or overshoot, and a closed shape may not quite close. Several separate pieces of ink,
+ * ink inside a shape, handwriting, zigzags and anything else are `unknown`. Rectangles, ellipses and
  * diamonds are axis-aligned, give or take `max_tilt_degrees`; the other closed shapes may be turned
  * any way.
  */
@@ -83,6 +92,14 @@ struct Recogniser {
   double min_star_fit = 0.7;
   /** ...and each by this much more than any other kind. */
   double min_polygon_margin = 0.05;
+  /** A curve bends by at least this much from one end to the other... */
+  double min_curve_degrees = 25;
+  /** ...and by no more than this; an open arc bending further is unknown... */
+  double max_curve_degrees = 65;
+  /** ...unless it carries an arrowhead, which marks it as a connector. */
+  double max_curved_arrow_degrees = 120;
+  /** An elbow's legs may lean this far from the bitmap's axes. */
+  double max_elbow_lean_degrees = 15;
 
   [[nodiscard]] Recognition recognise(const Bitmap& ink) const;
 };
