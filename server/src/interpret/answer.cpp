@@ -56,6 +56,14 @@ const char* kind_name(protocol::ShapeKind kind) {
       return "ellipse";
     case protocol::ShapeKind::diamond:
       return "diamond";
+    case protocol::ShapeKind::triangle:
+      return "triangle";
+    case protocol::ShapeKind::pentagon:
+      return "pentagon";
+    case protocol::ShapeKind::hexagon:
+      return "hexagon";
+    case protocol::ShapeKind::star:
+      return "star";
   }
   return "shape";
 }
@@ -84,9 +92,9 @@ The numbered boxes are thin red outlines that Inkcast drew on the photo to point
 Rules:
 - Name new ink only by its region number, as a string such as "4", and things already on the board only by their object id. Never give coordinates, sizes or positions: code places everything.
 - Put every region number in exactly one action.
-- shape: regions that draw a rectangle, ellipse or diamond. "text" is the words written inside it, or null.
+- shape: regions that draw a rectangle, ellipse, diamond, triangle, pentagon, hexagon or star (five-pointed, drawn as an outline or as crossing lines). Name the kind even when the shape is turned: code works out how it is turned. "text" is the words written inside it, or null.
 - text: handwriting that is not part of a new shape, exactly as written. Use it for words written inside an existing shape too.
-- connection: a line, or an arrow when it has an arrowhead. "from" is the tail end and "to" the head end; each names the new region or existing object it touches, or is null when it touches nothing.
+- connection: a line, or an arrow when it has an arrowhead. "from" is the tail end and "to" the head end; each names the new region or existing object it touches, or is null when it touches nothing. "route" is "straight" for a straight stroke, "curved" for one that bends smoothly like an arc, or "elbow" for one made of straight legs across and down the page with right-angled corners; code traces its path.
 - uncertainInk: a region you cannot read or identify with confidence. Use it rather than guess, but decide region by region: one unclear region is no reason to give up on the others.
 - A region may hold a shape with a line or arrow touching it, since touching strokes are one piece of ink. Describe it by its main shape, and give the line's other regions their own action.
 - A shape drawn with a gap may be split over several regions: put them all in one shape action.
@@ -98,12 +106,15 @@ Json answer_schema() {
                                            strict_object("object", {{"objectId", {{"type", "string"}}}}),
                                            {{"type", "null"}}})}};
   const Json actions = Json::array({
-      strict_object("shape", {{"kind", string_enum({"rectangle", "ellipse", "diamond"})},
+      strict_object("shape", {{"kind", string_enum({"rectangle", "ellipse", "diamond", "triangle", "pentagon", "hexagon", "star"})},
                               {"regionIds", string_array()},
                               {"text", {{"anyOf", Json::array({{{"type", "string"}}, {{"type", "null"}}})}}}}),
       strict_object("text", {{"regionIds", string_array()}, {"text", {{"type", "string"}}}}),
-      strict_object("connection",
-                    {{"kind", string_enum({"arrow", "line"})}, {"regionIds", string_array()}, {"from", end}, {"to", end}}),
+      strict_object("connection", {{"kind", string_enum({"arrow", "line"})},
+                                   {"regionIds", string_array()},
+                                   {"from", end},
+                                   {"to", end},
+                                   {"route", string_enum({"straight", "curved", "elbow"})}}),
       strict_object("uncertainInk", {{"regionIds", string_array()}}),
   });
   return Json{{"type", "object"},

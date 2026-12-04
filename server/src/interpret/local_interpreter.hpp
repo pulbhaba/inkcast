@@ -9,9 +9,10 @@ namespace inkcast::interpret {
 
 /**
  * Calls no model: each region's own new ink goes through the sketch recogniser. A rectangle,
- * ellipse or diamond becomes a shape. A line or arrow becomes a connection, joined at each end to a
- * board object or a shape of this frame that the end touches or nearly does; a single head marks the
- * `to` end. Anything else, and any connection the planner couldn't lay down as drawn, becomes
+ * ellipse, diamond, triangle, pentagon, hexagon or star becomes a shape. A line, arrow, curve or
+ * elbow becomes a connection, straight, curved or elbow, joined at each end to a board object or a
+ * shape of this frame that the end touches or nearly does; a single head marks the `to` end.
+ * Anything else, and any connection the planner couldn't lay down as drawn, becomes
  * `uncertainInk`, so the board shows it as drawn rather than as a guess.
  */
 class LocalInterpreter : public VisionInterpreter {

@@ -1,0 +1,8 @@
+{
+  "type": "connection",
+  "regionIds": ["7"],
+  "kind": "arrow",
+  "from": null,
+  "to": null,
+  "route": "zigzag"
+}

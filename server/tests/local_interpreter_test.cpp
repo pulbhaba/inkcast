@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <variant>
 #include <vector>
 
@@ -58,6 +59,27 @@ image::PixelBox draw_arrow(image::Mask& mask, Point tail, Point tip) {
   return enclosing(box, draw(mask, {tip, {tip.x + back.x + back.y * 0.6, tip.y + back.y - back.x * 0.6}}, 2));
 }
 
+/** The region numbered `number` over `box`, with its own ink cut from `page`, where nothing else is drawn in its box. */
+ink::Region own_region(int number, const image::Mask& page, const image::PixelBox& box) {
+  image::Mask own{box.width, box.height, image::Bytes(static_cast<std::size_t>(box.width) * static_cast<std::size_t>(box.height), 0)};
+  for (int y = 0; y < box.height; ++y) {
+    for (int x = 0; x < box.width; ++x) {
+      own.bits[image::pixel_index(x, y, box.width)] = page.bits[image::pixel_index(box.x + x, box.y + y, page.width)];
+    }
+  }
+  return {number, box, 0, own, {}};
+}
+
+/** The corners of a regular polygon round `centre`, in the order given by `order` and back to the first, the first at `first_degrees`. */
+std::vector<Point> polygon(Point centre, double radius, int corners, double first_degrees, const std::vector<int>& order) {
+  std::vector<Point> points;
+  for (const int i : order) {
+    const double angle = (first_degrees + 360.0 * i / corners) * std::numbers::pi / 180;
+    points.push_back({centre.x + radius * std::cos(angle), centre.y + radius * std::sin(angle)});
+  }
+  return points;
+}
+
 const protocol::ConnectionAction& connection(const std::vector<protocol::AiAction>& actions, std::size_t i) {
   return std::get<protocol::ConnectionAction>(actions.at(i));
 }
@@ -79,7 +101,7 @@ TEST_CASE("without a model, shapes, lines and arrows are read from each region's
   add(draw_arrow(ink, {602, 240}, {600, 420}));
   protocol::Board board;
   board.objects.emplace_back(protocol::ShapeObject{.id = {"o1"}, .kind = protocol::ShapeKind::ellipse, .box = {520, 140, 150, 80},
-                                                   .text = std::nullopt, .region_ids = {}});
+                                                   .text = std::nullopt, .region_ids = {}, .rotation = 0});
 
   interpret::LocalInterpreter interpreter;
   const auto actions = interpreter.interpret({.marked_jpeg = {}, .regions = regions, .new_ink = ink, .board = board});
@@ -160,4 +182,75 @@ TEST_CASE("a region's own split ink is read, not its box cut from the page, so o
   REQUIRE(actions.size() == 2);
   REQUIRE(std::holds_alternative<protocol::ShapeAction>(actions[0]));
   CHECK(std::get<protocol::ShapeAction>(actions[0]).kind == protocol::ShapeKind::rectangle);
+}
+
+TEST_CASE("without a model, turned polygons, stars, elbows and curves are read and laid out as drawn") {
+  image::Mask page{900, 760, image::Bytes(900 * 760, 0)};
+  std::vector<ink::Region> regions;
+  // 1: a triangle turned 30 degrees, and 2: an upright hexagon.
+  regions.push_back(own_region(1, page, draw(page, polygon({200, 200}, 110, 3, -60, {0, 1, 2, 0}), 2.5)));
+  regions.push_back(own_region(2, page, draw(page, polygon({600, 200}, 100, 6, 0, {0, 1, 2, 3, 4, 5, 0}), 2.5)));
+  // 3: an elbow arrow from below the triangle round to the bottom of the hexagon.
+  auto elbow = draw(page, {{230, 305}, {230, 450}, {600, 450}, {600, 300}}, 2);
+  elbow = enclosing(elbow, draw(page, {{600, 300}, {588, 321}}, 2));
+  regions.push_back(own_region(3, page, enclosing(elbow, draw(page, {{600, 300}, {612, 321}}, 2))));
+  // 4: a curve bending 50 degrees, joining nothing.
+  std::vector<Point> arc;
+  const double r = 150 / std::sin(25 * std::numbers::pi / 180);
+  for (int i = 0; i <= 50; ++i) {
+    const double angle = (-115 + i) * std::numbers::pi / 180;
+    arc.push_back({250 + r * std::cos(angle), 680 + r * std::cos(25 * std::numbers::pi / 180) + r * std::sin(angle)});
+  }
+  regions.push_back(own_region(4, page, draw(page, arc, 2)));
+  // 5: a star drawn as a pentagram in one stroke.
+  regions.push_back(own_region(5, page, draw(page, polygon({720, 590}, 100, 5, -90, {0, 2, 4, 1, 3, 0}), 2)));
+
+  interpret::LocalInterpreter interpreter;
+  const auto actions = interpreter.interpret({.marked_jpeg = {}, .regions = regions, .new_ink = page, .board = {}});
+  REQUIRE(actions.size() == 5);
+  REQUIRE(std::holds_alternative<protocol::ShapeAction>(actions[0]));
+  CHECK(std::get<protocol::ShapeAction>(actions[0]).kind == protocol::ShapeKind::triangle);
+  REQUIRE(std::holds_alternative<protocol::ShapeAction>(actions[1]));
+  CHECK(std::get<protocol::ShapeAction>(actions[1]).kind == protocol::ShapeKind::hexagon);
+  const auto& bent = connection(actions, 2);
+  CHECK(bent.route == protocol::ConnectionRoute::elbow);
+  CHECK(bent.kind == protocol::ConnectionKind::arrow);
+  REQUIRE(bent.from.has_value());
+  CHECK(std::get<protocol::RegionEnd>(*bent.from).region_id.value == "1");
+  REQUIRE(bent.to.has_value());
+  CHECK(std::get<protocol::RegionEnd>(*bent.to).region_id.value == "2");
+  const auto& curve = connection(actions, 3);
+  CHECK(curve.route == protocol::ConnectionRoute::curved);
+  CHECK(curve.kind == protocol::ConnectionKind::line);
+  CHECK_FALSE(curve.from.has_value());
+  CHECK_FALSE(curve.to.has_value());
+  REQUIRE(std::holds_alternative<protocol::ShapeAction>(actions[4]));
+  CHECK(std::get<protocol::ShapeAction>(actions[4]).kind == protocol::ShapeKind::star);
+
+  const auto plan = board::ActionPlanner{}.plan(actions, regions, {});
+  CHECK(plan.skipped.empty());
+  REQUIRE(plan.ops.size() == 5);
+  const auto& triangle = std::get<protocol::ShapeObject>(std::get<protocol::CreateObjectOp>(plan.ops[0]).object);
+  const double apart = std::fmod(std::abs(triangle.rotation - 30) + 360, 120);
+  CHECK(std::min(apart, 120 - apart) < 4);
+  const auto& hexagon = std::get<protocol::ShapeObject>(std::get<protocol::CreateObjectOp>(plan.ops[1]).object);
+  CHECK(std::abs(hexagon.rotation) < 4);
+  CHECK(hexagon.box.y + hexagon.box.height == doctest::Approx(200 + 100 * std::sin(std::numbers::pi / 3)).epsilon(0.02));
+
+  // Connections come after the shapes: the elbow, then the curve.
+  const auto& laid = std::get<protocol::CreateConnectionOp>(plan.ops[3]).connection;
+  CHECK(laid.route == protocol::ConnectionRoute::elbow);
+  REQUIRE(laid.points.size() == 4);
+  CHECK(laid.points[0].x == doctest::Approx(laid.points[1].x));
+  CHECK(laid.points[1].y == doctest::Approx(laid.points[2].y));
+  CHECK(laid.points[2].x == doctest::Approx(laid.points[3].x));
+  CHECK(laid.points[1].y == doctest::Approx(450).epsilon(0.02));
+  // It comes up into the middle of the hexagon's flat bottom.
+  CHECK(laid.points[3].x == doctest::Approx(hexagon.box.x + hexagon.box.width / 2));
+  CHECK(laid.points[3].y == doctest::Approx(hexagon.box.y + hexagon.box.height));
+  const auto& curved = std::get<protocol::CreateConnectionOp>(plan.ops[4]).connection;
+  CHECK(curved.route == protocol::ConnectionRoute::curved);
+  REQUIRE(curved.points.size() == 5);
+  CHECK(curved.points[2].x == doctest::Approx(250).epsilon(0.03));
+  CHECK(curved.points[2].y == doctest::Approx(680 - r * (1 - std::cos(25 * std::numbers::pi / 180))).epsilon(0.02));
 }

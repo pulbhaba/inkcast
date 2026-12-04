@@ -1,0 +1,11 @@
+{
+  "type": "createObject",
+  "object": {
+    "id": "obj-6",
+    "kind": "triangle",
+    "box": { "x": 700, "y": 400, "width": 180, "height": 156 },
+    "text": null,
+    "regionIds": ["r9"],
+    "rotation": 32.5
+  }
+}

@@ -30,3 +30,14 @@ Until milestone 5 this is plain `ws://` with no authentication, so run the serve
 - **Viewer messages** (`examples/viewer-message/`) go from the browser to the server:
   - `requestState`: send `initialState` again.
   - `clear`: a new sheet of paper. The board empties and every browser gets `initialState`; the revision keeps counting up, so it never goes backwards. The next frame from the phone becomes the session's first frame again.
+
+## Board objects and connections
+
+The board (`initialState`, and the `createObject` and `createConnection` ops in a `patch`) is in the flattened page's pixels.
+
+- A **shape** object's `kind` is `rectangle`, `ellipse`, `diamond`, `triangle`, `pentagon`, `hexagon` or `star`. Its `box` is the shape before it is turned, and the optional `rotation` turns it clockwise about the box's centre, in degrees; an upright shape leaves it out (or sends 0). A triangle, pentagon, hexagon or star fills its box the way `sketch::outline` lays it out: an isosceles triangle with its apex at the top middle and its base along the bottom, a regular pentagon and a regular five-pointed star point up, and a regular hexagon with a flat top and bottom, each stretched to fill the box. Rectangles, ellipses and diamonds are drawn upright.
+- A **connection**'s `route` is `straight` (two points), `curved` (a smooth line through its points) or `elbow` (a line that turns a right angle at each point between its ends, its legs running across and down the page). A straight connection leaves `route` out, and a reader treats a missing `route` as straight.
+
+## Model answers (`examples/ai-action/`)
+
+The model, or the local reader, answers with actions that name regions of new ink and objects on the board, never coordinates: code decides where things are. `shape` names any of the shape kinds above, and `connection` names its `route` (`straight` when left out, though the model's JSON schema always asks for it). The planner works out the rest from the regions' ink: a turned triangle, pentagon, hexagon or star takes its box and rotation from fitting the region's ink, a curved connection follows the stroke as traced, and an elbow lays its legs across and down the page, as drawn when the ink reads as an elbow and joined to the middle of the sides its legs leave from.

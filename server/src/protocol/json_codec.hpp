@@ -63,6 +63,8 @@ class ObjectReader {
   }
   std::int64_t integer(std::string_view key, std::int64_t minimum);
   double number(std::string_view key);
+  /** A number that may be left out. */
+  std::optional<double> optional_number(std::string_view key);
   /** A non-empty string. */
   std::string text(std::string_view key);
   /** The field must hold exactly this string, e.g. `"kind": "text"`. */
@@ -132,6 +134,7 @@ INKCAST_JSON_CODEC(Point);
 INKCAST_JSON_CODEC(Box);
 INKCAST_JSON_CODEC(ShapeKind);
 INKCAST_JSON_CODEC(ConnectionKind);
+INKCAST_JSON_CODEC(ConnectionRoute);
 INKCAST_JSON_CODEC(ShapeObject);
 INKCAST_JSON_CODEC(TextObject);
 INKCAST_JSON_CODEC(InkObject);

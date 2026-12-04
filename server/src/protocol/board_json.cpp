@@ -29,10 +29,15 @@ constexpr std::string_view enum_name(ShapeKind kind) {
     case ShapeKind::rectangle: return "rectangle";
     case ShapeKind::ellipse: return "ellipse";
     case ShapeKind::diamond: return "diamond";
+    case ShapeKind::triangle: return "triangle";
+    case ShapeKind::pentagon: return "pentagon";
+    case ShapeKind::hexagon: return "hexagon";
+    case ShapeKind::star: return "star";
   }
   return {};
 }
-constexpr std::array shape_kinds{ShapeKind::rectangle, ShapeKind::ellipse, ShapeKind::diamond};
+constexpr std::array shape_kinds{ShapeKind::rectangle, ShapeKind::ellipse,  ShapeKind::diamond, ShapeKind::triangle,
+                                 ShapeKind::pentagon,  ShapeKind::hexagon, ShapeKind::star};
 void to_json(Json& json, const ShapeKind& kind) { json = enum_name(kind); }
 void from_json(const Json& json, ShapeKind& kind) { kind = enum_from_json(json, shape_kinds, "board object kind"); }
 
@@ -47,16 +52,33 @@ constexpr std::array connection_kinds{ConnectionKind::arrow, ConnectionKind::lin
 void to_json(Json& json, const ConnectionKind& kind) { json = enum_name(kind); }
 void from_json(const Json& json, ConnectionKind& kind) { kind = enum_from_json(json, connection_kinds, "connection kind"); }
 
+constexpr std::string_view enum_name(ConnectionRoute route) {
+  switch (route) {
+    case ConnectionRoute::straight: return "straight";
+    case ConnectionRoute::curved: return "curved";
+    case ConnectionRoute::elbow: return "elbow";
+  }
+  return {};
+}
+constexpr std::array connection_routes{ConnectionRoute::straight, ConnectionRoute::curved, ConnectionRoute::elbow};
+void to_json(Json& json, const ConnectionRoute& route) { json = enum_name(route); }
+void from_json(const Json& json, ConnectionRoute& route) { route = enum_from_json(json, connection_routes, "connection route"); }
+
 // Board objects. Each one's `kind` names it: a shape kind, "text" or "ink".
 
+// An upright shape leaves out `rotation`, so boards written before shapes could turn read the same.
 void to_json(Json& json, const ShapeObject& object) {
   json = Json{{"id", object.id}, {"kind", object.kind}, {"box", object.box}, {"text", nullable_json(object.text)},
               {"regionIds", object.region_ids}};
+  if (object.rotation != 0) {
+    json["rotation"] = object.rotation;
+  }
 }
 void from_json(const Json& json, ShapeObject& object) {
   object = read_object(json, "shape object", [](ObjectReader& r) {
     return ShapeObject{.id = r.get<ObjectId>("id"), .kind = r.get<ShapeKind>("kind"), .box = r.get<Box>("box"),
-                       .text = r.nullable<std::string>("text"), .region_ids = r.list<RegionId>("regionIds", 1)};
+                       .text = r.nullable<std::string>("text"), .region_ids = r.list<RegionId>("regionIds", 1),
+                       .rotation = r.optional_number("rotation").value_or(0)};
   });
 }
 
@@ -98,15 +120,20 @@ void from_json(const Json& json, BoardObject& object) {
 
 // Connections and the board
 
+// A straight connection leaves out `route`, as connections did before they could bend.
 void to_json(Json& json, const Connection& connection) {
   json = Json{{"id", connection.id}, {"kind", connection.kind}, {"from", nullable_json(connection.from)},
               {"to", nullable_json(connection.to)}, {"points", connection.points}};
+  if (connection.route != ConnectionRoute::straight) {
+    json["route"] = connection.route;
+  }
 }
 void from_json(const Json& json, Connection& connection) {
   connection = read_object(json, "connection", [](ObjectReader& r) {
     return Connection{.id = r.get<ConnectionId>("id"), .kind = r.get<ConnectionKind>("kind"),
                       .from = r.nullable<ObjectId>("from"), .to = r.nullable<ObjectId>("to"),
-                      .points = r.list<Point>("points", 2)};
+                      .points = r.list<Point>("points", 2),
+                      .route = r.optional<ConnectionRoute>("route").value_or(ConnectionRoute::straight)};
   });
 }
 

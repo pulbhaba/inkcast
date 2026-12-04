@@ -36,6 +36,10 @@ double ObjectReader::number(std::string_view key) {
   return value.get<double>();
 }
 
+std::optional<double> ObjectReader::optional_number(std::string_view key) {
+  return json_.contains(key) ? std::optional<double>(number(key)) : std::nullopt;
+}
+
 std::string ObjectReader::text(std::string_view key) {
   auto value = field(key).get<std::string>();
   if (value.empty()) {

@@ -48,6 +48,21 @@ std::optional<ShapeKind> shape_kind(sketch::Kind kind) {
     case sketch::Kind::rectangle: return ShapeKind::rectangle;
     case sketch::Kind::ellipse: return ShapeKind::ellipse;
     case sketch::Kind::diamond: return ShapeKind::diamond;
+    case sketch::Kind::triangle: return ShapeKind::triangle;
+    case sketch::Kind::pentagon: return ShapeKind::pentagon;
+    case sketch::Kind::hexagon: return ShapeKind::hexagon;
+    case sketch::Kind::star: return ShapeKind::star;
+    default: return std::nullopt;
+  }
+}
+
+/** How a connection of the kind runs; none for a kind that isn't one. */
+std::optional<ConnectionRoute> connection_route(sketch::Kind kind) {
+  switch (kind) {
+    case sketch::Kind::line:
+    case sketch::Kind::arrow: return ConnectionRoute::straight;
+    case sketch::Kind::curve: return ConnectionRoute::curved;
+    case sketch::Kind::elbow: return ConnectionRoute::elbow;
     default: return std::nullopt;
   }
 }
@@ -104,12 +119,14 @@ std::vector<AiAction> LocalInterpreter::interpret(const InterpretInput& input) {
     const auto& region = input.regions[i];
     const auto& recognition = found[i];
     if (const auto kind = shape_kind(recognition.kind)) {
+      // The planner reads a turned shape's box and turn from the same ink.
       actions.emplace_back(ShapeAction{.region_ids = {region_id(region)}, .kind = *kind, .text = std::nullopt});
       continue;
     }
     // Excalidraw arrows have one head, so a double-headed one stays ink.
-    const bool connection = recognition.kind == sketch::Kind::line ||
-                            (recognition.kind == sketch::Kind::arrow && recognition.head_at_start != recognition.head_at_end);
+    const auto route = connection_route(recognition.kind);
+    const bool headed = recognition.head_at_start || recognition.head_at_end;
+    const bool connection = route && !(recognition.head_at_start && recognition.head_at_end);
     if (!connection) {
       actions.emplace_back(UncertainInkAction{.region_ids = {region_id(region)}});
       continue;
@@ -127,10 +144,10 @@ std::vector<AiAction> LocalInterpreter::interpret(const InterpretInput& input) {
       // Both ends at one thing: only the nearer end joins it.
       (distance(from->box, from_point) <= distance(to->box, to_point) ? to : from) = nullptr;
     }
-    // The planner lays a free end on the middle of the ink box's longer side and, with neither end
-    // joined, runs the stroke left to right or top to bottom; a stroke it would draw otherwise than
-    // as drawn stays ink.
-    if (from == nullptr || to == nullptr) {
+    // The planner lays a straight stroke's free end on the middle of the ink box's longer side and,
+    // with neither end joined, runs it left to right or top to bottom; a stroke it would draw
+    // otherwise than as drawn stays ink. A bent one it lays along the stroke itself.
+    if (*route == ConnectionRoute::straight && (from == nullptr || to == nullptr)) {
       const bool wide = region.box.width >= region.box.height;
       const double along = wide ? to_point.x - from_point.x : to_point.y - from_point.y;
       const double across = wide ? to_point.y - from_point.y : to_point.x - from_point.x;
@@ -145,9 +162,10 @@ std::vector<AiAction> LocalInterpreter::interpret(const InterpretInput& input) {
     };
     actions.emplace_back(ConnectionAction{
         .region_ids = {region_id(region)},
-        .kind = recognition.kind == sketch::Kind::arrow ? ConnectionKind::arrow : ConnectionKind::line,
+        .kind = headed ? ConnectionKind::arrow : ConnectionKind::line,
         .from = end_of(from),
         .to = end_of(to),
+        .route = *route,
     });
   }
   return actions;

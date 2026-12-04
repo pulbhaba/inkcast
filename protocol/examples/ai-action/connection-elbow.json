@@ -1,0 +1,8 @@
+{
+  "type": "connection",
+  "regionIds": ["8"],
+  "kind": "line",
+  "from": { "type": "object", "objectId": "obj-1" },
+  "to": null,
+  "route": "elbow"
+}

@@ -4,7 +4,7 @@
   "role": "assistant",
   "model": "claude-haiku-5-5",
   "content": [
-    { "type": "text", "text": "{\"actions\":[{\"type\":\"shape\",\"regionIds\":[\"4\"],\"kind\":\"hexagon\",\"text\":null}]}" }
+    { "type": "text", "text": "{\"actions\":[{\"type\":\"shape\",\"regionIds\":[\"4\"],\"kind\":\"cloud\",\"text\":null}]}" }
   ],
   "stop_reason": "end_turn",
   "stop_sequence": null,

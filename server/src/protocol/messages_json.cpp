@@ -131,14 +131,16 @@ void from_json(const Json& json, TextAction& action) {
   });
 }
 
+// A model's answer always names the route, as its schema requires; one read without it is straight.
 void to_json(Json& json, const ConnectionAction& action) {
   json = Json{{"regionIds", action.region_ids}, {"kind", action.kind}, {"from", nullable_json(action.from)},
-              {"to", nullable_json(action.to)}};
+              {"to", nullable_json(action.to)}, {"route", action.route}};
 }
 void from_json(const Json& json, ConnectionAction& action) {
   action = read_object(json, "connection action", [](ObjectReader& r) {
     return ConnectionAction{.region_ids = r.list<RegionId>("regionIds", 1), .kind = r.get<ConnectionKind>("kind"),
-                            .from = r.nullable<ConnectionEnd>("from"), .to = r.nullable<ConnectionEnd>("to")};
+                            .from = r.nullable<ConnectionEnd>("from"), .to = r.nullable<ConnectionEnd>("to"),
+                            .route = r.optional<ConnectionRoute>("route").value_or(ConnectionRoute::straight)};
   });
 }
 

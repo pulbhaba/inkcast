@@ -28,7 +28,10 @@ struct ObjectEnd {
 /** What a connection's end touches: a region of new ink or an object already on the board. */
 using ConnectionEnd = std::variant<RegionEnd, ObjectEnd>;
 
-/** The regions form a shape, with the text written inside it if any. */
+/**
+ * The regions form a shape, with the text written inside it if any. A turned shape's box and turn
+ * come from its ink, never from the model.
+ */
 struct ShapeAction {
   static constexpr std::string_view type_tag = "shape";
   std::vector<RegionId> region_ids;
@@ -43,13 +46,17 @@ struct TextAction {
   std::string text;
 };
 
-/** The regions are a line or arrow; an end is empty when it touches nothing. */
+/**
+ * The regions are a line or arrow; an end is empty when it touches nothing. The route says only how
+ * it runs (JSON `route`, straight when left out); the planner lays out its points from the ink.
+ */
 struct ConnectionAction {
   static constexpr std::string_view type_tag = "connection";
   std::vector<RegionId> region_ids;
   ConnectionKind kind = ConnectionKind::arrow;
   std::optional<ConnectionEnd> from;
   std::optional<ConnectionEnd> to;
+  ConnectionRoute route = ConnectionRoute::straight;
 };
 
 /** The model isn't sure what the regions are; they become an ink object, never a guess. */

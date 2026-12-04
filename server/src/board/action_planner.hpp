@@ -19,7 +19,10 @@ struct Plan {
 
 /**
  * Turns the model's answer into board changes. The model only says what the regions are; every
- * coordinate comes from the regions' boxes, so shapes are clean and can't drift or be invented.
+ * coordinate comes from the regions' boxes and ink, so shapes are clean and can't drift or be
+ * invented. A triangle, pentagon, hexagon or star the sketch recogniser also reads in its ink takes
+ * its box and turn from that reading. A curved connection follows its stroke as traced, and an elbow
+ * runs its legs across and down the page, as drawn when the ink reads as an elbow.
  * Actions naming a region not in this frame, a region another action already used, or an object
  * not on the board are skipped. Ids are `o<n>` and `c<n>`, numbered after the board's own.
  */

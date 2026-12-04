@@ -1,0 +1,11 @@
+{
+  "type": "createObject",
+  "object": {
+    "id": "obj-6",
+    "kind": "star",
+    "box": { "x": 700, "y": 400, "width": 180, "height": 170 },
+    "text": null,
+    "regionIds": ["r9"],
+    "rotation": "32.5"
+  }
+}

@@ -21,7 +21,7 @@ TEST_CASE("each patch raises the revision by one and changes the board") {
   CHECK(store.current().revision == 0);
 
   const auto first = store.apply({CreateObjectOp{ShapeObject{.id = ObjectId{"o1"}, .kind = ShapeKind::rectangle, .box = {1, 2, 3, 4},
-                                                             .text = std::nullopt, .region_ids = {RegionId{"1"}}}},
+                                                             .text = std::nullopt, .region_ids = {RegionId{"1"}}, .rotation = 0}},
                                   ink_object("o2")});
   CHECK(first.revision == 1);
   CHECK(first.ops.size() == 2);
@@ -30,7 +30,7 @@ TEST_CASE("each patch raises the revision by one and changes the board") {
                                                                                       .region_ids = std::nullopt}},
                                    CreateConnectionOp{Connection{.id = ConnectionId{"c1"}, .kind = ConnectionKind::arrow,
                                                                  .from = ObjectId{"o1"}, .to = ObjectId{"o2"},
-                                                                 .points = {{0, 0}, {5, 5}}}}});
+                                                                 .points = {{0, 0}, {5, 5}}, .route = ConnectionRoute::straight}}});
   CHECK(second.revision == 2);
   const auto& board = store.current();
   CHECK(board.revision == 2);

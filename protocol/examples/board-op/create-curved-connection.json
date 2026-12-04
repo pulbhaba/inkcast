@@ -1,0 +1,16 @@
+{
+  "type": "createConnection",
+  "connection": {
+    "id": "con-3",
+    "kind": "arrow",
+    "from": "obj-1",
+    "to": "obj-2",
+    "points": [
+      { "x": 360, "y": 135 },
+      { "x": 430, "y": 90 },
+      { "x": 520, "y": 78 },
+      { "x": 620, "y": 120 }
+    ],
+    "route": "curved"
+  }
+}
