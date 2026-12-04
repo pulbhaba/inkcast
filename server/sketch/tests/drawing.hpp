@@ -160,4 +160,45 @@ inline std::vector<Path> hand_arrow(Point tail, Point tip, double head, double s
   return strokes;
 }
 
+/** The corners of a regular polygon of `radius` about `centre`, the first at `first_degrees` (clockwise from the x axis, y down). */
+inline std::vector<Point> regular_corners(Point centre, double radius, int corners, double first_degrees) {
+  std::vector<Point> points;
+  for (int i = 0; i < corners; ++i) {
+    const double angle = (first_degrees + 360.0 * i / corners) * std::numbers::pi / 180;
+    points.push_back({centre.x + radius * std::cos(angle), centre.y + radius * std::sin(angle)});
+  }
+  return points;
+}
+
+/** The ten corners of a five-pointed star's outline, its points `radius` out and its inner corners `inner` of that. */
+inline std::vector<Point> star_corners(Point centre, double radius, double inner, double first_degrees) {
+  std::vector<Point> points;
+  for (int i = 0; i < 10; ++i) {
+    const double angle = (first_degrees + 36.0 * i) * std::numbers::pi / 180;
+    const double r = i % 2 == 0 ? radius : radius * inner;
+    points.push_back({centre.x + r * std::cos(angle), centre.y + r * std::sin(angle)});
+  }
+  return points;
+}
+
+/** One stroke along each side of the closed polygon through `corners`, overshooting at each corner. */
+inline std::vector<Path> hand_polygon(const std::vector<Point>& corners, Random& random, const Hand& hand) {
+  std::vector<Path> sides;
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    sides.push_back(hand_line(corners[i], corners[(i + 1) % corners.size()], random, hand));
+  }
+  return sides;
+}
+
+/** One unbroken stroke through the points in turn, wobbling along each leg but meeting each point. */
+inline Path hand_path(const std::vector<Point>& points, Random& random, const Hand& hand) {
+  Path path{points.front()};
+  for (std::size_t i = 1; i < points.size(); ++i) {
+    const Path leg = hand_line(points[i - 1], points[i], random, {.wave = hand.wave, .jitter = hand.jitter, .overshoot = 0});
+    path.insert(path.end(), leg.begin() + 1, leg.end());
+    path.push_back(points[i]);
+  }
+  return path;
+}
+
 }  // namespace inkcast::sketch::test

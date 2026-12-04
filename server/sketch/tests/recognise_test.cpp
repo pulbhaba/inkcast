@@ -81,6 +81,17 @@ TEST_CASE("hand-drawn ellipses and circles are ellipses, closed with a gap or an
   }
 }
 
+TEST_CASE("a triangle drawn in one stroke is a triangle") {
+  const Path triangle{{160, 20}, {300, 220}, {20, 220}, {160, 20}};
+  const auto found = recognise(drawn(320, 240, {triangle}, 2));
+  CHECK(name(found.kind) == "triangle");
+  CHECK(std::abs(found.rotation_degrees) < 3);
+  CHECK(distance(found.centre, {160, 120}) < 6);
+  // The inside of a sharp corner stops short of it by more than half the pen's width.
+  CHECK(std::abs(found.width - 280) < 20);
+  CHECK(std::abs(found.height - 200) < 20);
+}
+
 TEST_CASE("hand-drawn diamonds are diamonds") {
   for (std::uint64_t seed = 1; seed <= 30; ++seed) {
     Random random(seed);
@@ -201,10 +212,7 @@ TEST_CASE("handwriting, scribbles, curves and crowded ink are unknown") {
     strokes.push_back({{170, 20}, {170, 200}});
     CHECK(name(recognise(drawn(340, 220, strokes, 2)).kind) == "unknown");
   }
-  SUBCASE("a triangle") {
-    const Path triangle{{160, 20}, {300, 220}, {20, 220}, {160, 20}};
-    CHECK(name(recognise(drawn(320, 240, {triangle}, 2)).kind) == "unknown");
-  }
+
   SUBCASE("a single dot") {
     Canvas canvas{.width = 40, .height = 40};
     canvas.dot({20, 20}, 4);
@@ -276,4 +284,139 @@ TEST_CASE("scribbles, arcs and words are never read as anything") {
     INFO("seed ", seed, ", shape ", shape);
     CHECK(name(recognise(drawn(400, 400, strokes, radius_for(seed))).kind) == "unknown");
   }
+}
+
+namespace {
+
+/** How far apart two turns are, in degrees, for a shape that looks the same turned by `period`. */
+double turn_apart(double a, double b, double period) {
+  const double apart = std::fmod(std::abs(a - b), period);
+  return std::min(apart, period - apart);
+}
+
+}  // namespace
+
+TEST_CASE("hand-drawn triangles, pentagons, hexagons and stars at any turn are read as drawn, turned as drawn") {
+  const std::vector<std::string> kinds{"triangle", "pentagon", "hexagon", "star"};
+  std::vector<int> unknown(kinds.size(), 0);
+  for (std::uint64_t seed = 1; seed <= 160; ++seed) {
+    Random random(seed);
+    const auto k = static_cast<std::size_t>(seed % 4);
+    const double turn = random.next() * 360;
+    const double radius = 40 + random.next() * 200;
+    const Point centre{radius + 30, radius + 30};
+    const Hand hand{.wave = 1 + radius / 120, .jitter = 0.6, .overshoot = seed % 3 == 0 ? 0 : radius / 20};
+    std::vector<Path> strokes;
+    double period = 360;
+    if (k == 0) {
+      strokes = hand_polygon(regular_corners(centre, radius, 3, -90 + turn), random, hand);
+      period = 120;
+    } else if (k == 1) {
+      strokes = hand_polygon(regular_corners(centre, radius, 5, -90 + turn), random, hand);
+      period = 72;
+    } else if (k == 2) {
+      strokes = hand_polygon(regular_corners(centre, radius, 6, turn), random, hand);
+      period = 60;
+    } else {
+      period = 72;
+      if (seed % 8 == 3) {
+        // A pentagram in one stroke, each line crossing two others.
+        const auto points = regular_corners(centre, radius, 5, -90 + turn);
+        strokes.push_back(hand_path({points[0], points[2], points[4], points[1], points[3], points[0]}, random, hand));
+      } else {
+        strokes = hand_polygon(star_corners(centre, radius, 0.36 + random.next() * 0.1, -90 + turn), random,
+                               {.wave = hand.wave / 2, .jitter = hand.jitter, .overshoot = hand.overshoot / 3});
+      }
+    }
+    const int side = static_cast<int>(2 * radius) + 60;
+    INFO("seed ", seed, ", ", kinds[k], ", radius ", radius, ", turn ", turn);
+    const auto found = recognise(drawn(side, side, strokes, radius_for(seed)));
+    if (found.kind == Kind::unknown) {
+      ++unknown[k];
+      continue;
+    }
+    REQUIRE(name(found.kind) == kinds[k]);
+    CHECK(turn_apart(found.rotation_degrees, turn, period) < 6);
+    // The centre of the shape's box: a triangle's lies a quarter of its radius toward its apex from
+    // its own centre, and a pentagon's or star's a little under a tenth.
+    const double toward_apex = k == 0 ? 0.25 : k == 2 ? 0 : (1 - std::cos(std::numbers::pi / 5)) / 2;
+    const Point box_centre = turned({centre.x, centre.y - toward_apex * radius}, centre, found.rotation_degrees);
+    CHECK(distance(found.centre, box_centre) < 0.12 * radius + 3);
+  }
+  for (std::size_t k = 0; k < kinds.size(); ++k) {
+    MESSAGE(kinds[k], ": ", unknown[k], " of 40 unknown");
+    CHECK(unknown[k] <= 4);
+  }
+}
+
+TEST_CASE("a pentagram drawn as five separate lines is a star") {
+  Random random(11);
+  const auto points = regular_corners({160, 160}, 140, 5, -70);
+  std::vector<Path> lines;
+  for (int i = 0; i < 5; ++i) {
+    lines.push_back(hand_line(points[static_cast<std::size_t>(2 * i % 5)], points[static_cast<std::size_t>((2 * i + 2) % 5)],
+                              random, {.wave = 1.5, .overshoot = 4}));
+  }
+  const auto found = recognise(drawn(320, 320, lines, 2));
+  CHECK(name(found.kind) == "star");
+  CHECK(turn_apart(found.rotation_degrees, 20, 72) < 6);
+}
+
+TEST_CASE("rectangles, ellipses and diamonds of any proportion are never read as another kind") {
+  int unknown = 0;
+  for (std::uint64_t seed = 1; seed <= 120; ++seed) {
+    Random random(seed * 7919);
+    const auto shape = seed % 3;
+    const double size = 50 + random.next() * 400;
+    const double aspect = 0.45 + random.next() * 1.1;
+    const Point corner{20, 20};
+    const Point far{20 + size, 20 + size * aspect};
+    std::vector<Path> strokes;
+    if (shape == 0) {
+      strokes = hand_rectangle(corner, far, random.symmetric(6), random,
+                               {.wave = 1 + size / 150, .jitter = 0.6, .overshoot = seed % 2 == 0 ? 0 : size / 25});
+    } else if (shape == 1) {
+      strokes.push_back(hand_arc({20 + size / 2, 20 + size * aspect / 2}, size / 2, size * aspect / 2, random.next() * 360,
+                                 seed % 2 == 0 ? 354 : 375, random, {.wave = 1 + size / 200}));
+    } else {
+      strokes = hand_diamond(corner, far, random, {.wave = 1 + size / 200, .overshoot = size / 30});
+    }
+    const auto expected = shape == 0 ? "rectangle" : shape == 1 ? "ellipse" : "diamond";
+    INFO("seed ", seed, ", ", expected, ", size ", size, ", aspect ", aspect);
+    const auto found = recognise(drawn(static_cast<int>(size) + 40, static_cast<int>(size * aspect) + 40, strokes, radius_for(seed)));
+    if (found.kind == Kind::unknown) {
+      ++unknown;
+      continue;
+    }
+    CHECK(name(found.kind) == expected);
+  }
+  MESSAGE(unknown, " of 120 unknown");
+  CHECK(unknown <= 6);
+}
+
+TEST_CASE("rectangles and ellipses turned further than the tilt allows are never read as a polygon") {
+  int read = 0;
+  for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+    Random random(seed * 104729);
+    const double tilt = (12 + random.next() * 30) * (seed % 4 < 2 ? 1 : -1);
+    const double size = 80 + random.next() * 300;
+    const double aspect = 0.45 + random.next() * 0.45;
+    const Point centre{size / 2 + 40, size / 2 + 40};
+    std::vector<Path> strokes;
+    if (seed % 2 == 0) {
+      strokes = hand_rectangle({centre.x - size / 2, centre.y - size * aspect / 2}, {centre.x + size / 2, centre.y + size * aspect / 2},
+                               tilt, random, {.wave = 1 + size / 150, .jitter = 0.6, .overshoot = size / 30});
+    } else {
+      auto ellipse = hand_arc(centre, size / 2, size * aspect / 2, random.next() * 360, 365, random, {.wave = 1 + size / 200});
+      for (auto& point : ellipse) {
+        point = turned(point, centre, tilt);
+      }
+      strokes.push_back(ellipse);
+    }
+    INFO("seed ", seed, ", ", seed % 2 == 0 ? "rectangle" : "ellipse", ", tilt ", tilt, ", aspect ", aspect);
+    const auto found = recognise(drawn(static_cast<int>(size) + 80, static_cast<int>(size) + 80, strokes, radius_for(seed)));
+    CHECK(outline(found.kind).empty());
+    read += found.kind == Kind::unknown ? 0 : 1;
+  }
+  MESSAGE(read, " of 60 read as an upright kind");
 }

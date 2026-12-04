@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <ranges>
+#include <utility>
 #include <span>
 #include <vector>
 
@@ -49,15 +51,111 @@ Grid grid_of(std::span<const Pixel> pixels, const Bounds& box, int margin) {
 
 // Closed shapes ---------------------------------------------------------------------------------
 
-constexpr std::array<Kind, 3> closed_kinds{Kind::rectangle, Kind::ellipse, Kind::diamond};
+constexpr std::array<Kind, 7> closed_kinds{Kind::rectangle, Kind::ellipse,  Kind::diamond, Kind::triangle,
+                                           Kind::pentagon,  Kind::hexagon, Kind::star};
+constexpr std::size_t first_polygon = 3;
+
+/** The turn through which the kind's shape looks the same, in degrees; 0 for the kinds that stay upright. */
+double period_of(Kind kind) {
+  switch (kind) {
+    case Kind::triangle: return 360;
+    case Kind::pentagon:
+    case Kind::star: return 72;
+    case Kind::hexagon: return 60;
+    default: return 0;
+  }
+}
+
+double cross(Point a, Point b) { return a.x * b.y - a.y * b.x; }
+
+/**
+ * How far (x, y) is out from the middle of the polygon, along the ray from the middle through it:
+ * 1 on its outline. Every outline is star-shaped about the middle of its box, so the ray crosses once.
+ */
+double polygon_reach(std::span<const Point> corners, double x, double y) {
+  if (x == 0 && y == 0) {
+    return 0;
+  }
+  const Point ray{x, y};
+  double reach = 0;
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    const Point from = corners[i];
+    const Point side{corners[(i + 1) % corners.size()].x - from.x, corners[(i + 1) % corners.size()].y - from.y};
+    const double denominator = cross(ray, side);
+    if (denominator == 0) {
+      continue;
+    }
+    const double t = cross(from, side) / denominator;  // where the ray meets the side, in multiples of (x, y)
+    const double s = cross(from, ray) / denominator;   // and how far along the side
+    if (t > 0 && s >= 0 && s <= 1) {
+      reach = std::max(reach, 1 / t);
+    }
+  }
+  return reach;
+}
+
+/** The area inside the polygon. */
+double polygon_area(std::span<const Point> corners) {
+  double twice = 0;
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    twice += cross(corners[i], corners[(i + 1) % corners.size()]);
+  }
+  return std::abs(twice) / 2;
+}
+
+/**
+ * A polygon kind's outline, ready to measure against: its area and, when it is convex, each side as
+ * the line n.p = 1, so a point's reach is the largest n.p.
+ */
+struct Polygon {
+  std::span<const Point> corners;
+  double area = 0;
+  std::vector<Point> sides;
+};
+
+Polygon polygon_of(Kind kind) {
+  Polygon polygon{.corners = outline(kind), .area = polygon_area(outline(kind)), .sides = {}};
+  if (kind == Kind::star) {
+    return polygon;
+  }
+  for (std::size_t i = 0; i < polygon.corners.size(); ++i) {
+    const Point from = polygon.corners[i];
+    const Point to = polygon.corners[(i + 1) % polygon.corners.size()];
+    const Point normal{to.y - from.y, from.x - to.x};
+    const double offset = normal.x * from.x + normal.y * from.y;
+    polygon.sides.push_back({normal.x / offset, normal.y / offset});
+  }
+  return polygon;
+}
+
+const Polygon& prepared(Kind kind) {
+  static const std::array<Polygon, 4> polygons{polygon_of(Kind::triangle), polygon_of(Kind::pentagon),
+                                               polygon_of(Kind::hexagon), polygon_of(Kind::star)};
+  switch (kind) {
+    case Kind::triangle: return polygons[0];
+    case Kind::pentagon: return polygons[1];
+    case Kind::hexagon: return polygons[2];
+    default: return polygons[3];
+  }
+}
 
 /** How far a point is out from the centre of a unit shape of the kind: 1 on its outline. */
 double reach(Kind kind, double x, double y) {
   switch (kind) {
     case Kind::ellipse: return std::sqrt(x * x + y * y);
     case Kind::diamond: return std::abs(x) + std::abs(y);
-    default: return std::max(std::abs(x), std::abs(y));
+    case Kind::rectangle: return std::max(std::abs(x), std::abs(y));
+    default: break;
   }
+  const Polygon& shape = prepared(kind);
+  if (shape.sides.empty()) {
+    return polygon_reach(shape.corners, x, y);
+  }
+  double furthest = 0;
+  for (const auto& side : shape.sides) {
+    furthest = std::max(furthest, side.x * x + side.y * y);
+  }
+  return furthest;
 }
 
 /** The area of the kind's shape with half-axes a and b. */
@@ -65,7 +163,8 @@ double area(Kind kind, double a, double b) {
   switch (kind) {
     case Kind::ellipse: return std::numbers::pi * a * b;
     case Kind::diamond: return 2 * a * b;
-    default: return 4 * a * b;
+    case Kind::rectangle: return 4 * a * b;
+    default: return prepared(kind).area * a * b;
   }
 }
 
@@ -79,122 +178,261 @@ struct ShapeFit {
   double a = 0;
   double b = 0;
 
-  /** The point's reach in this shape, after growing (or, negative, shrinking) both half-axes by `by`. */
-  [[nodiscard]] double reach_of(const Pixel& pixel, double by) const {
+  /** The point in the shape's turned axes, measured from its centre. */
+  [[nodiscard]] Point local(const Pixel& pixel) const {
     const double c = std::cos(angle);
     const double s = std::sin(angle);
-    const double pu = pixel.x * c + pixel.y * s - u;
-    const double pv = -pixel.x * s + pixel.y * c - v;
-    return reach(kind, pu / std::max(1.0, a + by), pv / std::max(1.0, b + by));
+    return {pixel.x * c + pixel.y * s - u, -pixel.x * s + pixel.y * c - v};
+  }
+  /** The point's reach in this shape, after growing (or, negative, shrinking) both half-axes by `by`. */
+  [[nodiscard]] double reach_of(const Pixel& pixel, double by) const {
+    const Point p = local(pixel);
+    return reach(kind, p.x / std::max(1.0, a + by), p.y / std::max(1.0, b + by));
+  }
+  /** A polygon kind's corners, in the same pixels as the inside. */
+  [[nodiscard]] std::vector<Point> corners() const {
+    const double c = std::cos(angle);
+    const double s = std::sin(angle);
+    std::vector<Point> placed;
+    for (const auto& corner : outline(kind)) {
+      const double pu = u + corner.x * a;
+      const double pv = v + corner.y * b;
+      placed.push_back({pu * c - pv * s, pu * s + pv * c});
+    }
+    return placed;
   }
 };
 
 /**
- * For each kind, the turn within `max_tilt_degrees` at which the kind's shape, fitted to the bounding box
- * of the inside, overlaps the inside best.
+ * The shape of `kind` turned by `degrees` and fitted to the turned bounding box of the inside (from its
+ * hull), with its overlap measured on about `samples` of the inside's pixels.
  */
-std::array<ShapeFit, 3> fit_shapes(std::span<const Pixel> inside, double max_tilt_degrees) {
-  std::array<ShapeFit, 3> best;
-  for (std::size_t k = 0; k < closed_kinds.size(); ++k) {
-    best[k].kind = closed_kinds[k];
+ShapeFit fit_at(Kind kind, double degrees, std::span<const Pixel> inside, std::span<const Pixel> hull, std::size_t samples) {
+  const double angle = degrees * std::numbers::pi / 180;
+  const double c = std::cos(angle);
+  const double s = std::sin(angle);
+  double min_u = 1e18;
+  double max_u = -1e18;
+  double min_v = 1e18;
+  double max_v = -1e18;
+  for (const auto& pixel : hull) {
+    const double pu = pixel.x * c + pixel.y * s;
+    const double pv = -pixel.x * s + pixel.y * c;
+    min_u = std::min(min_u, pu);
+    max_u = std::max(max_u, pu);
+    min_v = std::min(min_v, pv);
+    max_v = std::max(max_v, pv);
   }
-  // The turned box comes from the hull alone, and large insides are sampled: five thousand pixels
-  // measure the overlap well enough.
-  const auto hull = raster::convex_hull({inside.begin(), inside.end()});
-  const std::size_t stride = std::max<std::size_t>(1, inside.size() / 5000);
+  const double u = (min_u + max_u) / 2;
+  const double v = (min_v + max_v) / 2;
+  const double a = (max_u - min_u) / 2 + 0.5;
+  const double b = (max_v - min_v) / 2 + 0.5;
+  const std::size_t stride = std::max<std::size_t>(1, inside.size() / samples);
   const double sampled = static_cast<double>((inside.size() + stride - 1) / stride) * static_cast<double>(stride);
-  const int steps = static_cast<int>(max_tilt_degrees);
-  for (int degrees = -steps; degrees <= steps; ++degrees) {
-    const double angle = degrees * std::numbers::pi / 180;
-    const double c = std::cos(angle);
-    const double s = std::sin(angle);
-    double min_u = 1e18;
-    double max_u = -1e18;
-    double min_v = 1e18;
-    double max_v = -1e18;
-    for (const auto& pixel : hull) {
-      const double pu = pixel.x * c + pixel.y * s;
-      const double pv = -pixel.x * s + pixel.y * c;
-      min_u = std::min(min_u, pu);
-      max_u = std::max(max_u, pu);
-      min_v = std::min(min_v, pv);
-      max_v = std::max(max_v, pv);
+  int within = 0;
+  for (std::size_t i = 0; i < inside.size(); i += stride) {
+    const double pu = inside[i].x * c + inside[i].y * s - u;
+    const double pv = -inside[i].x * s + inside[i].y * c - v;
+    within += reach(kind, pu / a, pv / b) <= 1 ? 1 : 0;
+  }
+  const double common = within * (static_cast<double>(inside.size()) / sampled) * static_cast<double>(stride);
+  const double overlap = common / (static_cast<double>(inside.size()) + area(kind, a, b) - common);
+  return {kind, overlap, angle, u, v, a, b};
+}
+
+
+/** The turn within `period` at which the kind fits best, found every 3 degrees (4 over a whole turn) and then to the degree. */
+ShapeFit fit_any_turn(Kind kind, double period, std::span<const Pixel> inside, std::span<const Pixel> hull) {
+  double coarse = 0;
+  double coarse_overlap = -1;
+  const double step = period > 120 ? 4 : 3;
+  for (double degrees = -period / 2; degrees < period / 2; degrees += step) {
+    const ShapeFit fit = fit_at(kind, degrees, inside, hull, 800);
+    if (fit.overlap > coarse_overlap) {
+      coarse_overlap = fit.overlap;
+      coarse = degrees;
     }
-    const double u = (min_u + max_u) / 2;
-    const double v = (min_v + max_v) / 2;
-    const double a = (max_u - min_u) / 2 + 0.5;
-    const double b = (max_v - min_v) / 2 + 0.5;
-    for (auto& fit : best) {
-      int within = 0;
-      for (std::size_t i = 0; i < inside.size(); i += stride) {
-        const double pu = inside[i].x * c + inside[i].y * s - u;
-        const double pv = -inside[i].x * s + inside[i].y * c - v;
-        within += reach(fit.kind, pu / a, pv / b) <= 1 ? 1 : 0;
-      }
-      const double common = within * (static_cast<double>(inside.size()) / sampled) * static_cast<double>(stride);
-      const double overlap = common / (static_cast<double>(inside.size()) + area(fit.kind, a, b) - common);
-      if (overlap > fit.overlap) {
-        fit = {fit.kind, overlap, angle, u, v, a, b};
+  }
+  ShapeFit best{.kind = kind, .overlap = 0, .angle = 0, .u = 0, .v = 0, .a = 0, .b = 0};
+  for (int turn = -2; turn <= 2; ++turn) {
+    const ShapeFit fit = fit_at(kind, coarse + turn, inside, hull, 3000);
+    if (fit.overlap > best.overlap) {
+      best = fit;
+    }
+  }
+  return best;
+}
+
+/**
+ * For each kind, the turn at which the kind's shape, fitted to the bounding box of the inside (from
+ * `hull`), overlaps the inside best: within `max_tilt_degrees` for rectangles, ellipses and diamonds,
+ * and anywhere in its period for the others. Large insides are sampled: a few thousand pixels measure
+ * the overlap well enough.
+ */
+std::array<ShapeFit, closed_kinds.size()> fit_shapes(std::span<const Pixel> inside, std::span<const Pixel> hull,
+                                                     double max_tilt_degrees) {
+  std::array<ShapeFit, closed_kinds.size()> fits;
+  for (std::size_t k = 0; k < closed_kinds.size(); ++k) {
+    const Kind kind = closed_kinds[k];
+    const double period = period_of(kind);
+    if (period != 0) {
+      fits[k] = fit_any_turn(kind, period, inside, hull);
+      continue;
+    }
+    fits[k].kind = kind;
+    const int steps = static_cast<int>(max_tilt_degrees);
+    for (int degrees = -steps; degrees <= steps; ++degrees) {
+      const ShapeFit fit = fit_at(kind, degrees, inside, hull, 5000);
+      if (fit.overlap > fits[k].overlap) {
+        fits[k] = fit;
       }
     }
+  }
+  return fits;
+}
+
+/**
+ * The best overlap of a rectangle, an ellipse or a diamond turned any way: stretched to its box, each
+ * looks the same turned a quarter. A polygon must beat it too, so it can't win by turning further.
+ */
+double upright_kinds_any_turn(std::span<const Pixel> inside, std::span<const Pixel> hull) {
+  double best = 0;
+  for (std::size_t k = 0; k < first_polygon; ++k) {
+    best = std::max(best, fit_any_turn(closed_kinds[k], 90, inside, hull).overlap);
   }
   return best;
 }
 
 /** How much of the four corners of the rectangle's box, each 0.3 of its sides, the inside fills. */
 double corner_fill(std::span<const Pixel> inside, const ShapeFit& rectangle) {
-  const double c = std::cos(rectangle.angle);
-  const double s = std::sin(rectangle.angle);
   int filled = 0;
   for (const auto& pixel : inside) {
-    const double pu = pixel.x * c + pixel.y * s - rectangle.u;
-    const double pv = -pixel.x * s + pixel.y * c - rectangle.v;
-    filled += std::abs(pu) >= 0.7 * rectangle.a && std::abs(pv) >= 0.7 * rectangle.b ? 1 : 0;
+    const Point p = rectangle.local(pixel);
+    filled += std::abs(p.x) >= 0.7 * rectangle.a && std::abs(p.y) >= 0.7 * rectangle.b ? 1 : 0;
   }
   return filled / (4 * 0.3 * rectangle.a * 0.3 * rectangle.b);
 }
 
-/** The kind of a closed stroke around `inside`, the largest hole it encloses. */
+double segment_distance(Point p, Point a, Point b) {
+  const double dx = b.x - a.x;
+  const double dy = b.y - a.y;
+  const double squared = dx * dx + dy * dy;
+  const double t = squared == 0 ? 0 : std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / squared, 0.0, 1.0);
+  return std::hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+/** How far the point is from the nearest side of the closed polygon. */
+double outline_distance(Point p, std::span<const Point> corners) {
+  double nearest = 1e18;
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    nearest = std::min(nearest, segment_distance(p, corners[i], corners[(i + 1) % corners.size()]));
+  }
+  return nearest;
+}
+
+/** The angle in degrees, brought within half the period of upright. */
+double within_period(double degrees, double period) {
+  if (period == 0) {
+    return degrees;
+  }
+  double turned = std::fmod(degrees, period);
+  if (turned > period / 2) {
+    turned -= period;
+  } else if (turned <= -period / 2) {
+    turned += period;
+  }
+  return turned;
+}
+
+/** Where a closed shape's inside came from: the paper inside its stroke, or the whole of a crossed stroke and all it encloses. */
+enum class Inside { paper, filled };
+
+/**
+ * The kind of a closed stroke around `inside`, in cells of `scale` pixels: the largest hole it encloses
+ * or, for a star drawn with crossing strokes, everything it encloses, its strokes too.
+ */
 Recognition closed_shape(const Recogniser& settings, std::span<const Pixel> ink, std::span<const Pixel> inside,
-                         double width) {
-  const auto fits = fit_shapes(inside, settings.max_tilt_degrees);
+                         double width, int scale, Inside from) {
+  const auto hull = raster::convex_hull({inside.begin(), inside.end()});
+  const auto fits = fit_shapes(inside, hull, settings.max_tilt_degrees);
   const ShapeFit& rectangle = fits[0];
   const ShapeFit& ellipse = fits[1];
   const ShapeFit& diamond = fits[2];
+  const ShapeFit& polygon = *std::max_element(fits.begin() + first_polygon, fits.end(),
+                                              [](const ShapeFit& x, const ShapeFit& y) { return x.overlap < y.overlap; });
+  double runner_up = 0;
+  for (const auto& fit : fits) {
+    if (fit.kind != polygon.kind) {
+      runner_up = std::max(runner_up, fit.overlap);
+    }
+  }
+  const double min_fit = polygon.kind == Kind::star ? settings.min_star_fit : settings.min_polygon_fit;
+  const bool polygon_wins = polygon.overlap >= min_fit && polygon.overlap - runner_up >= settings.min_polygon_margin &&
+                            polygon.overlap - upright_kinds_any_turn(inside, hull) >= settings.min_polygon_margin;
   // A rectangle fills the corners of its box and an ellipse leaves them empty, whatever the wobble
   // along the sides; a rounded square in between is neither.
   const double corners = corner_fill(inside, rectangle);
   const ShapeFit* chosen = nullptr;
-  if (diamond.overlap >= settings.min_shape_fit &&
-      diamond.overlap - std::max(rectangle.overlap, ellipse.overlap) >= settings.min_fit_margin) {
+  if (polygon_wins) {
+    chosen = &polygon;
+  } else if (diamond.overlap >= settings.min_shape_fit &&
+             diamond.overlap - std::max(rectangle.overlap, ellipse.overlap) >= settings.min_fit_margin &&
+             diamond.overlap >= polygon.overlap) {
     chosen = &diamond;
   } else if (rectangle.overlap >= settings.min_shape_fit && corners >= settings.min_corner_fill &&
-             rectangle.overlap >= ellipse.overlap) {
+             rectangle.overlap >= ellipse.overlap && rectangle.overlap >= polygon.overlap) {
     chosen = &rectangle;
   } else if (ellipse.overlap >= settings.min_shape_fit && corners <= settings.max_ellipse_corner_fill &&
-             ellipse.overlap - std::max(rectangle.overlap, diamond.overlap) >= settings.min_fit_margin) {
+             ellipse.overlap - std::max(rectangle.overlap, diamond.overlap) >= settings.min_fit_margin &&
+             ellipse.overlap >= polygon.overlap) {
     chosen = &ellipse;
   }
-  if (chosen == nullptr) {
+  // Crossed strokes enclosing several holes are only ever a star.
+  if (chosen == nullptr || (from == Inside::filled && chosen->kind != Kind::star)) {
     return {};
   }
   const ShapeFit& best = *chosen;
   // The stroke runs just outside the fitted shape. Ink well inside it is writing or a divider, and
-  // ink well outside it is something else drawn on; the margins allow for wobble and overshoot.
+  // ink well outside it is something else drawn on; the margins allow for wobble and overshoot. A
+  // crossed star's own strokes run inside it.
   const double smaller = std::min(best.a, best.b);
   const double inner_margin = 2 * width + 0.06 * smaller;
   const double outer_margin = 3 * width + 0.1 * smaller;
+  const bool polygonal = !outline(best.kind).empty();
+  const auto outline_corners = polygonal ? best.corners() : std::vector<Point>{};
   int within = 0;
   int beyond = 0;
   for (const auto& pixel : ink) {
-    within += best.reach_of(pixel, -inner_margin) < 1 ? 1 : 0;
-    beyond += best.reach_of(pixel, outer_margin) > 1 ? 1 : 0;
+    if (polygonal) {
+      const Point local = best.local(pixel);
+      const bool in = reach(best.kind, local.x / best.a, local.y / best.b) < 1;
+      const double off = outline_distance({static_cast<double>(pixel.x), static_cast<double>(pixel.y)}, outline_corners);
+      within += in && off > inner_margin ? 1 : 0;
+      beyond += !in && off > outer_margin ? 1 : 0;
+    } else {
+      within += best.reach_of(pixel, -inner_margin) < 1 ? 1 : 0;
+      beyond += best.reach_of(pixel, outer_margin) > 1 ? 1 : 0;
+    }
   }
   const double count = static_cast<double>(ink.size());
-  if (within > 2 * width * width + 0.005 * count || beyond > 2 * width * width + 0.03 * count) {
+  if ((from == Inside::paper && within > 2 * width * width + 0.005 * count) || beyond > 2 * width * width + 0.03 * count) {
     return {};
   }
-  return {.kind = best.kind, .start = {}, .end = {}, .head_at_start = false, .head_at_end = false, .fit = best.overlap};
+  // Back to the bitmap's pixels, the shape sized to the middle of its stroke.
+  const double c = std::cos(best.angle);
+  const double s = std::sin(best.angle);
+  const double half_cell = (scale - 1) / 2.0;
+  const double to_middle = from == Inside::paper ? width / 2 : -width / 2;
+  return {.kind = best.kind,
+          .start = {},
+          .end = {},
+          .head_at_start = false,
+          .head_at_end = false,
+          .centre = {(best.u * c - best.v * s) * scale + half_cell, (best.u * s + best.v * c) * scale + half_cell},
+          .width = 2 * (best.a + to_middle) * scale,
+          .height = 2 * (best.b + to_middle) * scale,
+          .rotation_degrees = within_period(best.angle * 180 / std::numbers::pi, period_of(best.kind)),
+          .fit = best.overlap};
 }
 
 // Lines and arrows ------------------------------------------------------------------------------
@@ -324,6 +562,10 @@ Recognition open_stroke(const Recogniser& settings, std::span<const Pixel> ink, 
           .end = {static_cast<double>(second.x), static_cast<double>(second.y)},
           .head_at_start = start == EndShape::head,
           .head_at_end = end == EndShape::head,
+          .centre = {},
+          .width = 0,
+          .height = 0,
+          .rotation_degrees = 0,
           .fit = std::clamp(1 - (spread - width / 2) / length, 0.0, 1.0)};
 }
 
@@ -396,9 +638,23 @@ Recognition recognise_cells(const Recogniser& settings, std::span<const Pixel> a
   if (enclosed.empty()) {
     return open_stroke_of(settings, stroke, ink, scale);
   }
-  // A second sizeable hole is a divided shape, a figure eight or writing.
+  // A star drawn in crossing strokes encloses several holes, or one small one in its middle: it is
+  // read from everything the paper around it doesn't reach, its strokes too.
+  const auto crossed_star = [&]() {
+    const Grid around = raster::dilate(outside, radius);
+    std::vector<Pixel> filled;
+    for (int y = 0; y < around.height; ++y) {
+      for (int x = 0; x < around.width; ++x) {
+        if (!around.at(x, y)) {
+          filled.push_back({x + all_box.left - margin, y + all_box.top - margin});
+        }
+      }
+    }
+    return filled.empty() ? Recognition{} : closed_shape(settings, stroke, filled, width, scale, Inside::filled);
+  };
+  // A second sizeable hole is a divided shape, a figure eight, writing or a crossed star.
   if (enclosed.size() > 1 && enclosed[1]->pixels.size() * 10 >= enclosed[0]->pixels.size()) {
-    return {};
+    return crossed_star();
   }
   // The hole grown back over the paper up to the ink is the inside. The paper around the shape,
   // out to the ink, is a wall too, so the inside doesn't leak out through a gap.
@@ -409,12 +665,37 @@ Recognition recognise_cells(const Recogniser& settings, std::span<const Pixel> a
   std::vector<Pixel> inside = raster::grow_within(enclosed[0]->pixels, walls, 2 * radius + 2);
   const double box_area = static_cast<double>(box.width()) * static_cast<double>(box.height());
   if (static_cast<double>(inside.size()) < 0.2 * box_area) {
-    return open_stroke_of(settings, stroke, ink, scale);
+    const Recognition star = crossed_star();
+    return star.kind != Kind::unknown ? star : open_stroke_of(settings, stroke, ink, scale);
   }
   for (auto& pixel : inside) {
     pixel = {pixel.x + all_box.left - margin, pixel.y + all_box.top - margin};
   }
-  return closed_shape(settings, stroke, inside, width);
+  return closed_shape(settings, stroke, inside, width, scale, Inside::paper);
+}
+
+/** The corners of a regular polygon round the origin, from `first_degrees`, with corners `inner` out between them for a star. */
+std::vector<Point> regular(int corners, double first_degrees, double inner) {
+  std::vector<Point> points;
+  for (int i = 0; i < corners; ++i) {
+    const double angle = (first_degrees + 360.0 * i / corners) * std::numbers::pi / 180;
+    points.push_back({std::cos(angle), std::sin(angle)});
+    if (inner > 0) {
+      const double between = angle + std::numbers::pi / corners;
+      points.push_back({inner * std::cos(between), inner * std::sin(between)});
+    }
+  }
+  return points;
+}
+
+/** The points stretched to fill the box from -1 to 1 each way. */
+std::vector<Point> boxed(std::vector<Point> points) {
+  const auto [left, right] = std::ranges::minmax(points | std::views::transform(&Point::x));
+  const auto [top, bottom] = std::ranges::minmax(points | std::views::transform(&Point::y));
+  for (auto& p : points) {
+    p = {(2 * p.x - left - right) / (right - left), (2 * p.y - top - bottom) / (bottom - top)};
+  }
+  return points;
 }
 
 }  // namespace
@@ -459,10 +740,29 @@ std::string_view name(Kind kind) {
     case Kind::ellipse: return "ellipse";
     case Kind::diamond: return "diamond";
     case Kind::line: return "line";
+    case Kind::triangle: return "triangle";
+    case Kind::pentagon: return "pentagon";
+    case Kind::hexagon: return "hexagon";
+    case Kind::star: return "star";
     case Kind::arrow: return "arrow";
     case Kind::unknown: break;
   }
   return "unknown";
+}
+
+std::span<const Point> outline(Kind kind) {
+  // A regular pentagram's inner corners lie this far out: cos 72 over cos 36.
+  static const std::vector<Point> triangle{{0, -1}, {1, 1}, {-1, 1}};
+  static const std::vector<Point> pentagon = boxed(regular(5, -90, 0));
+  static const std::vector<Point> hexagon = boxed(regular(6, 0, 0));
+  static const std::vector<Point> star = boxed(regular(5, -90, std::cos(0.4 * std::numbers::pi) / std::cos(0.2 * std::numbers::pi)));
+  switch (kind) {
+    case Kind::triangle: return triangle;
+    case Kind::pentagon: return pentagon;
+    case Kind::hexagon: return hexagon;
+    case Kind::star: return star;
+    default: return {};
+  }
 }
 
 }  // namespace inkcast::sketch

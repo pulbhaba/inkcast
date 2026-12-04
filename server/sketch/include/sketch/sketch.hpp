@@ -20,7 +20,8 @@ struct Point {
   double y = 0;
 };
 
-enum class Kind { unknown, rectangle, ellipse, diamond, line, arrow };
+/** What a drawing is. The closed shapes are rectangle to star; line and arrow are open strokes. */
+enum class Kind { unknown, rectangle, ellipse, diamond, triangle, pentagon, hexagon, star, line, arrow };
 
 /** What the ink is. Anything the recogniser isn't sure of is `unknown`, never a guess. */
 struct Recognition {
@@ -31,15 +32,31 @@ struct Recognition {
   /** For an arrow, which ends carry a head; at least one does. */
   bool head_at_start = false;
   bool head_at_end = false;
+  /**
+   * For a closed shape, the shape as fitted to the stroke's centre line: its centre, in the bitmap's
+   * pixels, and its size before it is turned. The shape fills that box as `outline` lays it out.
+   */
+  Point centre;
+  double width = 0;
+  double height = 0;
+  /**
+   * For a closed shape, how far it is turned clockwise (y runs down) about its centre, in degrees.
+   * A shape that looks the same turned by some angle (a pentagon by 72, a hexagon by 60) is reported
+   * within half that angle of upright, a triangle within 180, and a rectangle, ellipse or diamond
+   * within `max_tilt_degrees`.
+   */
+  double rotation_degrees = 0;
   /** How well the ink matches the kind, from 0 to 1; 0 when the kind is unknown. */
   double fit = 0;
 };
 
 /**
- * Recognises a single hand-drawn rectangle, ellipse, diamond, straight line or arrow in a bitmap of
- * pencil strokes. Strokes may wobble, corners may be rounded or overshoot, and a closed shape may
- * not quite close. Several separate pieces of ink, ink inside a shape, handwriting, curves and
- * anything else are `unknown`. Shapes are axis-aligned, give or take `max_tilt_degrees`.
+ * Recognises a single hand-drawn rectangle, ellipse, diamond, triangle, pentagon, hexagon, star,
+ * straight line or arrow in a bitmap of pencil strokes. Strokes may wobble, corners may be rounded or
+ * overshoot, and a closed shape may not quite close. Several separate pieces of ink, ink inside a
+ * shape, handwriting, curves and anything else are `unknown`. Rectangles, ellipses and
+ * diamonds are axis-aligned, give or take `max_tilt_degrees`; the other closed shapes may be turned
+ * any way.
  */
 struct Recogniser {
   /** Ink whose bounding box is smaller than this on its longer side is a dot, not a shape. */
@@ -60,6 +77,12 @@ struct Recogniser {
   int max_working_size = 200;
   /** A line's stroke may stray from straight by this fraction of its length, beyond its own width. */
   double max_bend = 0.025;
+  /** A triangle, pentagon or hexagon must overlap its outline by at least this... */
+  double min_polygon_fit = 0.8;
+  /** ...and a star, whose narrow points lose most to the pen's width, by at least this... */
+  double min_star_fit = 0.7;
+  /** ...and each by this much more than any other kind. */
+  double min_polygon_margin = 0.05;
 
   [[nodiscard]] Recognition recognise(const Bitmap& ink) const;
 };
@@ -105,5 +128,13 @@ struct Tracer {
 
 /** The kind's lowercase name, such as "rectangle". */
 [[nodiscard]] std::string_view name(Kind kind);
+
+/**
+ * The outline of a triangle, pentagon, hexagon or star, corner by corner clockwise, laid out to fill
+ * the box from -1 to 1 each way with y running down; empty for other kinds. The triangle has its apex
+ * at the top middle and its base along the bottom; the pentagon and the five-pointed star are regular,
+ * point up; the hexagon is regular with flat top and bottom. Each is then stretched to the box.
+ */
+[[nodiscard]] std::span<const Point> outline(Kind kind);
 
 }  // namespace inkcast::sketch
