@@ -39,6 +39,17 @@ add_custom_command(
   COMMENT "Embedding the web viewer from ${INKCAST_WEB_DIST}"
   VERBATIM)
 
+# The shape model's weights (third_party/shape_cnn, MIT licence), embedded the same way.
+set(shape_model_cpp "${CMAKE_CURRENT_BINARY_DIR}/generated/shape_model_data.cpp")
+add_custom_command(
+  OUTPUT "${shape_model_cpp}"
+  COMMAND "${CMAKE_COMMAND}" "-DINPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/third_party/shape_cnn/shape_cnn.bin"
+          "-DOUTPUT_FILE=${shape_model_cpp}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_blob.cmake"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/shape_cnn/shape_cnn.bin"
+          "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_blob.cmake"
+  COMMENT "Embedding the shape model"
+  VERBATIM)
+
 # Everything but main(), so the tests link the same code.
 add_library(inkcast_core STATIC
   src/board/action_planner.cpp
@@ -65,15 +76,17 @@ add_library(inkcast_core STATIC
   src/interpret/openai_chat_api.cpp
   src/interpret/providers.cpp
   src/interpret/root_certificates.cpp
+  src/interpret/shape_model.cpp
   src/protocol/board_json.cpp
   src/protocol/frame_message.cpp
   src/protocol/json_reader.cpp
   src/protocol/messages_json.cpp
   src/session/frame_pipeline.cpp
   src/session/session_hub.cpp
-  "${web_assets_cpp}")
+  "${web_assets_cpp}"
+  "${shape_model_cpp}")
 target_include_directories(inkcast_core PUBLIC src)
-target_include_directories(inkcast_core SYSTEM PRIVATE "${Stb_INCLUDE_DIR}")
+target_include_directories(inkcast_core SYSTEM PRIVATE "${Stb_INCLUDE_DIR}" third_party/shape_cnn)
 target_compile_definitions(inkcast_core PUBLIC
   INKCAST_VERSION="${PROJECT_VERSION}"
   $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0A00 WIN32_LEAN_AND_MEAN NOMINMAX>)
@@ -121,6 +134,7 @@ add_executable(inkcast_tests
   tests/region_diff_test.cpp
   tests/region_split_test.cpp
   tests/session_test.cpp
+  tests/shape_model_test.cpp
   tests/stroke_tracing_test.cpp
   tests/protocol_examples_test.cpp)
 target_link_libraries(inkcast_tests PRIVATE inkcast_core doctest::doctest)

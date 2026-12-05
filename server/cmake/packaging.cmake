@@ -6,6 +6,8 @@
 
 # productbuild only packages named components.
 install(TARGETS inkcast RUNTIME DESTINATION bin COMPONENT cli)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/shape_cnn/LICENSE" DESTINATION share/doc/inkcast
+        RENAME LICENSE.shape_cnn COMPONENT cli)
 
 # WiX only reads .txt or .rtf licences.
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)

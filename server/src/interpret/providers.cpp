@@ -22,9 +22,13 @@ std::string provider_names() {
   return names + std::string(local_name);
 }
 
-ModelSetup local_setup() {
-  return {.interpreter = std::make_unique<LocalInterpreter>(),
-          .description = "No AI model is set up: simple shapes, lines and arrows are read locally.",
+ModelSetup local_setup(bool shape_model) {
+  auto interpreter = std::make_unique<LocalInterpreter>();
+  interpreter->use_shape_model = shape_model;
+  return {.interpreter = std::move(interpreter),
+          .description = shape_model
+                             ? "No AI model is set up: shapes, lines and arrows are read locally, with the bundled shape model."
+                             : "No AI model is set up: simple shapes, lines and arrows are read locally (shape model off).",
           .warning = "No AI model is set up (see inkcast --help), so only simple shapes, lines and arrows are read; "
                      "text and other ink are shown as drawn."};
 }
@@ -54,14 +58,17 @@ ModelSetup make_interpreter(const ModelChoice& choice, const Environment& enviro
   const std::string effort_flag = pick(choice.effort, "INKCAST_EFFORT");
   const std::string effort = effort_flag.empty() ? std::string(default_effort) : effort_flag;
 
+  const std::string shape_model_setting = environment("INKCAST_SHAPE_MODEL");
+  const bool shape_model = !choice.no_shape_model && shape_model_setting != "off" && shape_model_setting != "0" &&
+                           shape_model_setting != "false" && shape_model_setting != "no";
   if (name.empty()) {
     if (environment("ANTHROPIC_API_KEY").empty()) {
-      return local_setup();
+      return local_setup(shape_model);
     }
     name = "anthropic";
   }
   if (name == local_name) {
-    return local_setup();
+    return local_setup(shape_model);
   }
   const auto& all = providers();
   const auto found = std::find_if(all.begin(), all.end(), [&](const Provider& provider) { return provider.name == name; });

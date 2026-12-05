@@ -54,6 +54,10 @@ const Tracing tracing = Tracer{}.trace({.width = width, .height = height, .bits 
 
 `inkcast debug` draws each frame's traced strokes into `NN-strokes.jpg`, each in its own colour with a dot where it starts.
 
+## With the shape model
+
+`sketch` doesn't use the shape model itself and stays standard C++ with no dependencies. The server's `LocalInterpreter` (`server/src/interpret/`) runs both on each drawing: `sketch` supplies position, size, ends and heads, and the shape CNN (`server/third_party/shape_cnn/`) supplies or checks the kind. Where `sketch` says `unknown` the model can supply a closed shape (the planner then takes the box from the ink) or an arrow (ends from `Tracer`'s longest stroke); where they disagree the drawing stays ink. `inkcast debug` shows each reader's answer, and `--no-shape-model` leaves `sketch` alone. The model fixed most of what this README lists under Limits for real photos: a lemon-shaped oval, circle 5 and faint or hooked arrows are read when `sketch` alone gave `unknown`.
+
 ## Limits
 
 - A single straight stroke is a line even when it is the letter I or l; the caller decides whether the ink is big enough to be a drawing.

@@ -44,6 +44,23 @@ bool is_model(const interpret::ModelSetup& setup) {
 
 }  // namespace
 
+TEST_CASE("the local reader uses the shape model unless --no-shape-model or INKCAST_SHAPE_MODEL=off says otherwise") {
+  const auto uses_model = [](const interpret::ModelChoice& chosen, const interpret::Environment& environment) {
+    const auto setup = interpret::make_interpreter(chosen, environment);
+    const auto* local = dynamic_cast<interpret::LocalInterpreter*>(setup.interpreter.get());
+    REQUIRE(local != nullptr);
+    return local->use_shape_model;
+  };
+  CHECK(uses_model({}, environment_of({})));
+  CHECK(uses_model(choice("local"), environment_of({})));
+  interpret::ModelChoice off;
+  off.no_shape_model = true;
+  CHECK_FALSE(uses_model(off, environment_of({})));
+  CHECK_FALSE(uses_model({}, environment_of({{"INKCAST_SHAPE_MODEL", "off"}})));
+  CHECK_FALSE(uses_model({}, environment_of({{"INKCAST_SHAPE_MODEL", "0"}})));
+  CHECK(uses_model({}, environment_of({{"INKCAST_SHAPE_MODEL", "on"}})));
+}
+
 TEST_CASE("with no provider and no Anthropic key, shapes are read locally, with a warning saying why the rest shows as drawn") {
   const auto setup = interpret::make_interpreter({}, environment_of({{"OPENAI_API_KEY", "sk-openai"}}));
   CHECK(dynamic_cast<interpret::LocalInterpreter*>(setup.interpreter.get()) != nullptr);

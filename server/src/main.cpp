@@ -27,11 +27,12 @@ using namespace inkcast::cli;
 namespace interpret = inkcast::interpret;
 
 constexpr std::string_view usage =
-    "Usage: inkcast [--host <ip>] [--port <number>] [--collect <dir>] [<model options>]\n"
+    "Usage: inkcast [--host <ip>] [--port <number>] [--collect <dir>] [--no-shape-model] [<model options>]\n"
     "                                         run the server (default 127.0.0.1:8686)\n"
-    "       inkcast debug [--out <dir>] [--collect <dir>] <photo.jpg>...\n"
-    "                                         run photos through the ink pipeline\n"
-    "       inkcast replay [--out <dir>] [--collect <dir>] [<model options>] <photo.jpg>...\n"
+    "       inkcast debug [--out <dir>] [--collect <dir>] [--no-shape-model] <photo.jpg>...\n"
+    "                                         run photos through the ink pipeline, and show how the local\n"
+    "                                         reader (sketch and the shape model) reads each drawing\n"
+    "       inkcast replay [--out <dir>] [--collect <dir>] [--no-shape-model] [<model options>] <photo.jpg>...\n"
     "                                         run photos through the whole pipeline and print the board\n"
     "\n"
     "--collect <dir> saves each new drawing (its photo, ink and traced strokes, never what it was read\n"
@@ -45,7 +46,7 @@ constexpr std::string_view usage =
     "                      ollama      a local Ollama server, no key\n"
     "                      openai-compatible   any server with OpenAI's Chat Completions API; needs\n"
     "                                  --base-url, and INKCAST_API_KEY if it wants a key\n"
-    "                      local       no model: simple shapes, lines and arrows are read here\n"
+    "                      local       no model: shapes, lines and arrows are read here\n"
     "  --model <id>        the model to ask; it must read images (needed for all but anthropic)\n"
     "  --base-url <url>    another address for the provider's API, such as http://gpu-box:11434/v1\n"
     "  --effort <level>    how hard a reasoning model thinks (default low): none and low answer in\n"
@@ -53,7 +54,10 @@ constexpr std::string_view usage =
     "                      reasoning_effort (dropped for models that won't take it) or Claude's effort\n"
     "INKCAST_API_KEY, if set, is used in place of the provider's own key variable. With no provider,\n"
     "Claude is asked when ANTHROPIC_API_KEY is set; otherwise shapes are read locally, and text and\n"
-    "other ink are shown as drawn.\n";
+    "other ink are shown as drawn.\n"
+    "\n"
+    "--no-shape-model (or INKCAST_SHAPE_MODEL=off) makes the local reader use only its geometry\n"
+    "rules, without the bundled shape model, to compare the two.\n";
 
 /** An environment variable's value, or empty. MSVC deprecates getenv, so Windows uses _dupenv_s. */
 std::string environment(std::string_view variable) {
