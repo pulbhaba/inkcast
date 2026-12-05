@@ -22,6 +22,7 @@
 #include "ink/ink_extractor.hpp"
 #include "ink/marked_image.hpp"
 #include "ink/region_diff.hpp"
+#include "interpret/local_interpreter.hpp"
 #include "sketch/sketch.hpp"
 #include "util/overloaded.hpp"
 
@@ -147,6 +148,30 @@ std::string describe(const ink::RegionChange& change) {
   return out.str();
 }
 
+/** One line per region: what `sketch` read, what the shape model said, and what the local reader took it for. */
+void print_readings(const ink::NewRegions& found, const interpret::LocalInterpreter& reader) {
+  interpret::InterpretInput input;
+  input.regions = found.regions;
+  input.new_ink = found.new_ink;
+  for (const auto& region : found.regions) {
+    const auto reading = reader.read_region(input, region);
+    std::ostringstream out;
+    out << "    #" << region.number << ": sketch " << sketch::name(reading.sketch_kind);
+    if (reader.use_shape_model) {
+      out << ", model ";
+      if (!reading.guess) {
+        out << "none";
+      } else {
+        out << (reading.guess->writing ? "writing" : std::string(sketch::name(reading.guess->kind))) << ' '
+            << static_cast<int>(reading.guess->probability * 100 + 0.5F) << '%';
+      }
+    }
+    out << " -> " << (reading.recognition.kind == sketch::Kind::unknown ? "ink as drawn" : sketch::name(reading.recognition.kind))
+        << " (" << interpret::LocalInterpreter::describe(reading.decision) << ")\n";
+    std::cout << out.str();
+  }
+}
+
 }  // namespace
 
 int run_debug(const DebugOptions& options) {
@@ -154,6 +179,8 @@ int run_debug(const DebugOptions& options) {
   const ink::InkExtractor extractor;
   const ink::RegionDiff diff;
   const ink::MarkedImage marker;
+  interpret::LocalInterpreter reader;
+  reader.use_shape_model = !options.no_shape_model;
   std::optional<ink::InkMask> accepted;
   std::vector<ink::Region> known;
   std::optional<collect::Collector> collector;
@@ -200,6 +227,9 @@ int run_debug(const DebugOptions& options) {
     write_file(options.out_dir / (std::string(prefix) + "-mask.png"), mask_png(mask.ink));
     write_file(options.out_dir / (std::string(prefix) + "-strokes.jpg"), strokes_jpeg(page, tracing));
     std::cout << describe(change) << ", " << tracing.strokes.size() << " stroke(s) | " << timer.text() << '\n';
+    if (found != nullptr) {
+      print_readings(*found, reader);
+    }
     if (collector && found != nullptr) {
       collected += collector->save(static_cast<std::int64_t>(i + 1), page, found->regions);
     }

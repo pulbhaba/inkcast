@@ -1,0 +1,17 @@
+# file class probability, from the Python model (shape-recognition checkpoints/synth.pt, v0.1)
+gen-rectangle rectangle 0.962370
+gen-ellipse ellipse 0.957618
+gen-diamond diamond 0.962937
+gen-triangle triangle 0.961497
+gen-pentagon pentagon 0.976527
+gen-hexagon hexagon 0.977308
+gen-star star 0.965139
+gen-line line 0.963076
+gen-arrow arrow 0.958619
+gen-curved-connector curved-connector 0.964568
+gen-elbow-connector elbow-connector 0.970096
+gen-writing writing 0.961617
+real-0001-r10 arrow 0.925650
+real-0001-r2 ellipse 0.932416
+real-0001-r4 writing 0.965609
+real-0001-r8 rectangle 0.951517

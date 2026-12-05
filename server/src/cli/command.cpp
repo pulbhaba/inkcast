@@ -25,7 +25,9 @@ Command parse_debug(std::span<char* const> args) {
   debug::DebugOptions options;
   for (std::size_t i = 0; i < args.size(); ++i) {
     const std::string_view arg = args[i];
-    if (arg == "--out" || arg == "--collect") {
+    if (arg == "--no-shape-model") {
+      options.no_shape_model = true;
+    } else if (arg == "--out" || arg == "--collect") {
       if (i + 1 == args.size()) {
         return UsageError{"--out and --collect each need a directory"};
       }
@@ -45,7 +47,9 @@ Command parse_replay(std::span<char* const> args) {
   replay::ReplayOptions options;
   for (std::size_t i = 0; i < args.size(); ++i) {
     const std::string_view arg = args[i];
-    if (auto* field = model_field(options.model, arg)) {
+    if (arg == "--no-shape-model") {
+      options.model.no_shape_model = true;
+    } else if (auto* field = model_field(options.model, arg)) {
       if (i + 1 == args.size()) {
         return UsageError{"--provider, --model, --base-url and --effort each need a value"};
       }
@@ -98,6 +102,10 @@ Command parse_command(std::span<char* const> args) {
     const std::string_view arg = args[i];
     if (arg == "--help" || arg == "-h") {
       return ShowUsage{};
+    }
+    if (arg == "--no-shape-model") {
+      options.model.no_shape_model = true;
+      continue;
     }
     const bool known =
         arg == "--port" || arg == "--host" || arg == "--collect" || model_field(options.model, arg) != nullptr;

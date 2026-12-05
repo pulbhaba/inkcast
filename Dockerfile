@@ -39,6 +39,7 @@ RUN preset=$([ "$(uname -m)" = aarch64 ] && echo linux-arm64 || echo linux) \
 FROM debian:trixie-slim
 COPY --from=server /out/inkcast /usr/local/bin/inkcast
 COPY LICENSE /usr/share/doc/inkcast/LICENSE
+COPY --from=server /src/server/third_party/shape_cnn/LICENSE /usr/share/doc/inkcast/LICENSE.shape_cnn
 # Root certificates for the HTTPS calls to the Claude API.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \

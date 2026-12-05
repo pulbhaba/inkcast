@@ -4,7 +4,7 @@ Inkcast turns what you draw on paper into a clean, live diagram in your browser.
 
 ## Parts
 
-- **`server/`**: the `inkcast` executable (C++20, Boost.Beast). It receives pages from the phone, finds the new ink, asks a vision model what it is, keeps the board and pushes changes to browsers. The web viewer is embedded in the binary, so a release is one file. The model can be Claude, OpenAI, Gemini, a local Ollama model or anything else with an OpenAI-compatible API (see Choosing a model). With none set up it recognises simple shapes, lines and arrows itself (`server/sketch/`) and shows text and other ink as drawn.
+- **`server/`**: the `inkcast` executable (C++20, Boost.Beast). It receives pages from the phone, finds the new ink, asks a vision model what it is, keeps the board and pushes changes to browsers. The web viewer is embedded in the binary, so a release is one file. The model can be Claude, OpenAI, Gemini, a local Ollama model or anything else with an OpenAI-compatible API (see Choosing a model). With none set up it recognises shapes, lines and arrows itself (`server/sketch/` for the geometry, plus a small bundled shape model, see Local recognition) and shows text and other ink as drawn.
 - **`web/`**: the read-only browser viewer (React, Vite, Excalidraw).
 - **`apps/ios/`**: the iOS capture app (SwiftUI, AVFoundation, Vision). It finds and flattens the page, waits until your hand is off it and the drawing has stopped changing, and sends the page to the server. It also saves each page, for `inkcast debug`.
 - **`apps/android/`**: the Android capture app (Kotlin, CameraX), Android 9 and later. It works like the iOS app.
@@ -82,6 +82,14 @@ ctest --preset macos
 
 `inkcast debug [--out <dir>] <photo.jpg>...` runs photos of a page, in order, through the ink pipeline and writes each frame's ink mask and the numbered image the model would see to `inkcast-debug/`. `fixtures/` holds generated pages to try it on; `make-fixtures <dir>` regenerates them.
 
+### Local recognition
+
+With no model set up (`--provider local`, or no provider and no `ANTHROPIC_API_KEY`) each drawing goes through two readers. `sketch` fits geometry (a closed shape's box and turn, an open stroke's ends and head) and a small convolutional network, the [shape-recognition](https://github.com/pulbhaba/shape-recognition) model (v0.1, MIT), says what the drawing is. The model's weights (1.9 MB) are embedded in the binary; no file is read at run time and it needs no extra libraries. A drawing takes about 35 ms.
+
+- Both agree: that kind, with `sketch`'s geometry. `sketch` finds nothing and the model is at least 80% sure of a shape or an arrow: the model's kind (an arrow's ends and head come from the longest traced stroke). They disagree, or the model says writing: ink as drawn. The model under 60% sure: `sketch` alone, as before. Writing stays ink; Inkcast doesn't read it without a model.
+- `--no-shape-model` (or `INKCAST_SHAPE_MODEL=off`) turns the model off, for comparing. On the six real fixture pages 44 of 56 drawings come out as expected with it on, against 30 with `sketch` alone, and none is wrongly read in either mode, apart from one false line on the warm-light page.
+- `inkcast debug` prints, per drawing, what `sketch` read, what the model said with its confidence, and which decided. [`server/third_party/shape_cnn/README.md`](server/third_party/shape_cnn/README.md) says where the model comes from and how to regenerate the weights.
+
 ### Collecting drawings
 
 `inkcast --collect <dir>` (off by default) saves every new drawing the server finds, so a person can label them for training an openly licensed shape model: per drawing, its photo crop, its ink and its traced strokes as JSON, in a folder named for when the server started. Only the drawing is saved, never what a model or the local reader made of it, and nothing leaves the machine. While collecting, `http://localhost:8686/label` is the labelling page: it shows each drawing with its strokes over it, and a label is picked with a button or its key (1 to 9, 0, then q, w, e, r), with an optional note. `inkcast debug --collect <dir>` and `inkcast replay --collect <dir>` collect from saved photos, numbering frames by the photo's position. The files and endpoints are in [`protocol/drawings.md`](protocol/drawings.md).
@@ -113,7 +121,7 @@ The server sends each page's new ink, with numbered boxes drawn around it, to a 
 | OpenRouter | `openrouter` | `OPENROUTER_API_KEY` | One key for many providers' models |
 | Ollama | `ollama` | none | A local model on `http://localhost:11434/v1`; nothing leaves your machine |
 | Anything else | `openai-compatible` | `INKCAST_API_KEY`, if it needs one | Any server with OpenAI's Chat Completions API (LM Studio, vLLM, a cloud provider): give `--base-url` |
-| None | `local` | none | Simple shapes, lines and arrows only; text stays as drawn |
+| None | `local` | none | Shapes, lines and arrows only; text stays as drawn |
 
 `--effort` (or `INKCAST_EFFORT`) sets how hard a reasoning model thinks; the default is `low`. On a page of a dozen shapes, `gpt-6-luna` answered in about 3 s with `--effort none`, 8–9 s with `low`, and 20–35 s when left to its own default. On a full page of nine shapes, four arrows and two words, `gpt-6-astra` at `low` answered in about 5 s and got everything; `gpt-6-luna` at `low` took 9–12 s and missed an arrow. A model that won't take the setting is asked without it.
 

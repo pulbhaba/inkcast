@@ -22,14 +22,17 @@ Box box_of(const image::PixelBox& box) {
           .height = static_cast<double>(box.height)};
 }
 
-/**
- * What the region's own new ink is: its split ink when it has some, else its box cut from the page's
- * new ink. Unknown when neither covers the region.
- */
-sketch::Recognition read(const sketch::Recogniser& recogniser, const image::Mask& new_ink, const ink::Region& region) {
+/** A region's own ink: its split ink when it has some, else its box cut from the page's new ink. Empty when neither covers it. */
+struct RegionInk {
+  int width = 0;
+  int height = 0;
+  std::vector<std::uint8_t> bits;
+};
+
+RegionInk ink_of(const image::Mask& new_ink, const ink::Region& region) {
   const auto& box = region.box;
   if (!region.ink.bits.empty() && region.ink.width == box.width && region.ink.height == box.height) {
-    return recogniser.recognise({.width = box.width, .height = box.height, .bits = region.ink.bits});
+    return {box.width, box.height, region.ink.bits};
   }
   if (box.width <= 0 || box.height <= 0 || box.x < 0 || box.y < 0 || box.right() > new_ink.width ||
       box.bottom() > new_ink.height) {
@@ -40,7 +43,20 @@ sketch::Recognition read(const sketch::Recogniser& recogniser, const image::Mask
     const auto row = new_ink.bits.begin() + static_cast<std::ptrdiff_t>(image::pixel_index(box.x, box.y + y, new_ink.width));
     std::copy(row, row + box.width, crop.begin() + static_cast<std::ptrdiff_t>(image::pixel_index(0, y, box.width)));
   }
-  return recogniser.recognise({.width = box.width, .height = box.height, .bits = crop});
+  return {box.width, box.height, std::move(crop)};
+}
+
+bool closed_shape(sketch::Kind kind) {
+  switch (kind) {
+    case sketch::Kind::rectangle:
+    case sketch::Kind::ellipse:
+    case sketch::Kind::diamond:
+    case sketch::Kind::triangle:
+    case sketch::Kind::pentagon:
+    case sketch::Kind::hexagon:
+    case sketch::Kind::star: return true;
+    default: return false;
+  }
 }
 
 std::optional<ShapeKind> shape_kind(sketch::Kind kind) {
@@ -100,6 +116,123 @@ const Joinable* nearest(std::span<const Joinable> joinables, const Point& point,
 
 }  // namespace
 
+namespace {
+
+/**
+ * An arrow the model reads and `sketch` couldn't (a hooked or faint head): its ends are those of the
+ * longest stroke the tracer finds, and the head is at the end with clearly more ink round it, since
+ * barbs add ink the bare shaft end lacks. Empty when the stroke is closed, too short, or the ends look alike.
+ */
+std::optional<sketch::Recognition> arrow_from_strokes(const RegionInk& drawn) {
+  const auto tracing = sketch::Tracer{}.trace({.width = drawn.width, .height = drawn.height, .bits = drawn.bits});
+  if (tracing.strokes.empty() || tracing.strokes.front().closed || tracing.strokes.front().points.size() < 2) {
+    return std::nullopt;
+  }
+  const auto& points = tracing.strokes.front().points;
+  const sketch::Point first = points.front();
+  const sketch::Point last = points.back();
+  const double length = std::hypot(last.x - first.x, last.y - first.y);
+  if (length < 8 * tracing.stroke_width) {
+    return std::nullopt;
+  }
+  const double reach = 0.25 * length;
+  const auto ink_near = [&](const sketch::Point& centre) {
+    int count = 0;
+    for (int y = std::max(0, static_cast<int>(centre.y - reach)); y <= std::min(drawn.height - 1, static_cast<int>(centre.y + reach)); ++y) {
+      for (int x = std::max(0, static_cast<int>(centre.x - reach)); x <= std::min(drawn.width - 1, static_cast<int>(centre.x + reach)); ++x) {
+        if (drawn.bits[image::pixel_index(x, y, drawn.width)] != 0 && std::hypot(x - centre.x, y - centre.y) <= reach) {
+          ++count;
+        }
+      }
+    }
+    return count;
+  };
+  const int at_first = ink_near(first);
+  const int at_last = ink_near(last);
+  constexpr double clearly_more = 1.3;
+  sketch::Recognition read;
+  read.kind = sketch::Kind::arrow;
+  read.start = first;
+  read.end = last;
+  if (at_last > clearly_more * at_first) {
+    read.head_at_end = true;
+  } else if (at_first > clearly_more * at_last) {
+    read.head_at_start = true;
+  } else {
+    return std::nullopt;
+  }
+  return read;
+}
+
+}  // namespace
+
+std::string_view LocalInterpreter::describe(Decision decision) {
+  switch (decision) {
+    case Decision::sketch_only: return "sketch alone";
+    case Decision::agree: return "model agrees";
+    case Decision::model_supplies: return "model supplies the shape";
+    case Decision::model_vetoes: return "model overrules: ink as drawn";
+  }
+  return {};
+}
+
+LocalInterpreter::Reading LocalInterpreter::combine(const sketch::Recognition& sketch_read,
+                                                    const std::optional<ShapeGuess>& guess) {
+  Reading reading;
+  reading.recognition = sketch_read;
+  reading.sketch_kind = sketch_read.kind;
+  reading.guess = guess;
+  if (!guess || guess->probability < ShapeModel::confident) {
+    return reading;
+  }
+  const auto kind = sketch_read.kind;
+  if (guess->writing) {
+    if (kind == sketch::Kind::unknown) {
+      reading.decision = Decision::agree;
+    } else {
+      reading.recognition = {};
+      reading.decision = Decision::model_vetoes;
+    }
+    return reading;
+  }
+  if (guess->kind == kind) {
+    reading.decision = Decision::agree;
+  } else if (kind == sketch::Kind::unknown) {
+    if (closed_shape(guess->kind) && guess->probability >= ShapeModel::sure) {
+      reading.recognition.kind = guess->kind;
+      reading.decision = Decision::model_supplies;
+    }
+    // An open stroke `sketch` couldn't read has no ends to give: it stays ink.
+  } else {
+    reading.recognition = {};
+    reading.decision = Decision::model_vetoes;
+  }
+  return reading;
+}
+
+LocalInterpreter::Reading LocalInterpreter::read_region(const InterpretInput& input, const ink::Region& region) const {
+  const auto drawn = ink_of(input.new_ink, region);
+  if (drawn.bits.empty()) {
+    return {};
+  }
+  const auto recognition = recogniser_.recognise({.width = drawn.width, .height = drawn.height, .bits = drawn.bits});
+  if (!use_shape_model) {
+    Reading reading;
+    reading.recognition = recognition;
+    reading.sketch_kind = recognition.kind;
+    return reading;
+  }
+  auto reading = combine(recognition, ShapeModel::instance().classify(drawn.width, drawn.height, drawn.bits));
+  if (recognition.kind == sketch::Kind::unknown && reading.guess && !reading.guess->writing &&
+      reading.guess->kind == sketch::Kind::arrow && reading.guess->probability >= ShapeModel::sure) {
+    if (const auto arrow = arrow_from_strokes(drawn)) {
+      reading.recognition = *arrow;
+      reading.decision = Decision::model_supplies;
+    }
+  }
+  return reading;
+}
+
 std::vector<AiAction> LocalInterpreter::interpret(const InterpretInput& input) {
   std::vector<sketch::Recognition> found;
   found.reserve(input.regions.size());
@@ -108,7 +241,7 @@ std::vector<AiAction> LocalInterpreter::interpret(const InterpretInput& input) {
     std::visit([&joinables](const auto& o) { joinables.push_back({ObjectEnd{o.id}, o.box}); }, object);
   }
   for (const auto& region : input.regions) {
-    found.push_back(read(recogniser_, input.new_ink, region));
+    found.push_back(read_region(input, region).recognition);
     if (shape_kind(found.back().kind)) {
       joinables.push_back({RegionEnd{region_id(region)}, box_of(region.box)});
     }

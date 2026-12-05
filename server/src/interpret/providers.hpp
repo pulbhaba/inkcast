@@ -46,6 +46,8 @@ struct ModelChoice {
   std::string base_url;
   /** How hard a reasoning model thinks: OpenAI's `reasoning_effort`, Claude's `effort`. */
   std::string effort;
+  /** `--no-shape-model`: the local reader uses `sketch` alone, without the shape model. Also set by `INKCAST_SHAPE_MODEL=off`. */
+  bool no_shape_model = false;
 };
 
 /** Reads an environment variable; empty when it isn't set. Injected so tests don't touch the real environment. */

@@ -68,3 +68,14 @@ TEST_CASE("--collect is off unless given, for the server, debug and replay") {
   CHECK(replay.out_dir == std::filesystem::path("marked"));
   CHECK(std::holds_alternative<UsageError>(parse(std::array{"inkcast", "replay", "a.jpg", "--collect"})));
 }
+
+TEST_CASE("--no-shape-model turns the shape model off, for the server, debug and replay") {
+  CHECK_FALSE(std::get<RunOptions>(parse(std::array{"inkcast"})).model.no_shape_model);
+  CHECK(std::get<RunOptions>(parse(std::array{"inkcast", "--no-shape-model"})).model.no_shape_model);
+  CHECK(std::get<RunOptions>(parse(std::array{"inkcast", "--port", "9000", "--no-shape-model"})).port == 9000);
+  CHECK(std::get<inkcast::replay::ReplayOptions>(parse(std::array{"inkcast", "replay", "--no-shape-model", "a.jpg"}))
+            .model.no_shape_model);
+  CHECK(std::get<inkcast::debug::DebugOptions>(parse(std::array{"inkcast", "debug", "--no-shape-model", "a.jpg"}))
+            .no_shape_model);
+  CHECK_FALSE(std::get<inkcast::debug::DebugOptions>(parse(std::array{"inkcast", "debug", "a.jpg"})).no_shape_model);
+}
