@@ -1,6 +1,6 @@
 {
   "name": "inkcast-web",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Inkcast's read-only browser viewer, embedded in the inkcast server binary",
   "license": "AGPL-3.0-only",
